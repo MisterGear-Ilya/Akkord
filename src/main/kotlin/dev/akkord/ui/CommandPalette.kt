@@ -92,7 +92,7 @@ fun CommandPaletteDialog(
             add(PaletteAction(Glyph.SPARK, "Действия", "Новые главы", "Проверить обновления отслеживаемых тайтлов", "updates latest chapters") { vm.openNewChapters(); onDismiss() })
             add(PaletteAction(Glyph.USER, "Аккаунт", "Аккаунт и привилегии", "Войти в Akkord ID или сменить тариф", "account login profile plus pro") { vm.openAccountDialog(); onDismiss() })
             add(PaletteAction(Glyph.SPARK, "Сервер", "Партитура с сервера", "Запросить структуру музыки у сервера для текущей главы", "server score remote ai") { vm.reanalyzeScore(); onDismiss() })
-            add(PaletteAction(Glyph.SPARK, "Презентация", "Презентационная партитура", "Мгновенно собрать красивую партитуру без Ollama", "presenter presentation demo fast") { vm.applyPresentationScore(); onDismiss() })
+            add(PaletteAction(Glyph.SPARK, "Akkord", "Презентационная партитура", "Мгновенно собрать красивую партитуру без Ollama", "presenter presentation demo fast") { vm.applyPresentationScore(); onDismiss() })
             add(PaletteAction(Glyph.WIFI, "Сервер", "Проверить сервер партитур", "Запрос /health и статус сервера", "server health check") { vm.checkScoreServer(); onDismiss() })
 
             val recentIds = state.history.map { it.mangaId }.distinct()

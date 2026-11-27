@@ -1,6 +1,8 @@
 .gradle/
 .kotlin/
 build/
+dist/
+*.spec
 out/
 .idea/
 *.iml

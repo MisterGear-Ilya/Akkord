@@ -1,4 +1,4 @@
-﻿package dev.akkord.ui
+package dev.akkord.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -475,7 +475,7 @@ fun SettingsScreen(vm: AppViewModel, state: AppState) {
             )
         }
 
-        Section("Композитор партитуры", "Презентация отвечает мгновенно; Ollama — точнее, но дольше", visible = show("ИИ")) {
+        Section("Композитор партитуры", "Akkord отвечает мгновенно; Ollama — точнее, но дольше", visible = show("ИИ")) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp),
@@ -507,7 +507,7 @@ fun SettingsScreen(vm: AppViewModel, state: AppState) {
                     Text(settings.scoreProvider.description, color = TextDim, style = MaterialTheme.typography.labelSmall)
                     if (settings.scoreProvider == ScoreProvider.PRESENTER) {
                         Text(
-                            "Презентация: открой главу и нажми «Презентация» в панели читалки. " +
+                            "Akkord: открой главу и нажми «Akkord» в панели читалки. " +
                                 "Партитура появится сразу, без ожидания Ollama.",
                             color = Accent,
                             style = MaterialTheme.typography.labelSmall,

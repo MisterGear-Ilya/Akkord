@@ -1,4 +1,4 @@
-package dev.akkord.ui
+﻿package dev.akkord.ui
 
 import dev.akkord.audio.AudioController
 import dev.akkord.audio.LocalAiMoodAnalyzer
@@ -353,12 +353,12 @@ internal class ReaderCoordinator(
         if (!titleMode.usesAi) {
             aiStatus.value = "Режим «Озвучка без ИИ»: используется системная озвучка и локальный алгоритм правил"
         } else if (provider == ScoreProvider.PRESENTER) {
-            aiStatus.value = "Презентация: мгновенная презентационная партитура"
+            aiStatus.value = "Akkord: мгновенная партитура для показа"
         } else if (provider == ScoreProvider.PRESENTER_AUTO) {
             aiStatus.value = if (wantsAi) {
-                "Презентация Auto: партитура уже есть, уточняю лучшим доступным способом…"
+                "Akkord Auto: партитура уже есть, уточняю лучшим доступным способом…"
             } else {
-                "Презентация Auto: презентационная партитура"
+                "Akkord Auto: презентационная партитура"
             }
         } else if (provider == ScoreProvider.LOCAL) {
             aiStatus.value = "RULES: выбран локальный алгоритм без нейросети"
@@ -420,7 +420,7 @@ internal class ReaderCoordinator(
         }
         return when (repo.settings.scoreProvider) {
             ScoreProvider.PRESENTER -> {
-                aiStatus.value = "Презентация: мгновенная презентационная партитура"
+                aiStatus.value = "Akkord: мгновенная партитура для показа"
                 AkkordPresenterScoreComposer.presentationScore(chapter.id, payload, chapter.name, hint)
             }
             ScoreProvider.PRESENTER_AUTO -> {
@@ -428,7 +428,7 @@ internal class ReaderCoordinator(
                     ?: if (repo.settings.aiEnabled) {
                         localAiScore(chapter, manga, payload, hint)
                     } else {
-                        aiStatus.value = "Презентация Auto: презентационная партитура"
+                        aiStatus.value = "Akkord Auto: презентационная партитура"
                         AkkordPresenterScoreComposer.presentationScore(chapter.id, payload, chapter.name, hint)
                     }
             }
@@ -533,12 +533,12 @@ internal class ReaderCoordinator(
         )
         repo.setScore(score)
         reader.value = state.copy(score = score)
-        aiStatus.value = "Презентация: презентационная партитура применена"
+        aiStatus.value = "Akkord: партитура для показа применена"
         if (repo.settings.musicEnabled) {
             scoreEngine.configure(score, true, repo.settings.volume)
             scoreEngine.onPosition(readerPosition.value.coerceAtLeast(0))
         }
-        notify("Презентация: партитура собрана мгновенно")
+        notify("Akkord: партитура собрана мгновенно")
     }
 
     fun reanalyzeScore() {        val state = reader.value ?: return
@@ -715,4 +715,5 @@ internal class ReaderCoordinator(
         openChapter(state.manga, next)
     }
 }
+
 

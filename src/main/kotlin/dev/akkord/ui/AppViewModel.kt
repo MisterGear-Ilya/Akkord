@@ -1,4 +1,4 @@
-package dev.akkord.ui
+﻿package dev.akkord.ui
 
 import dev.akkord.audio.ChapterScore
 import dev.akkord.audio.CodeNarrator
@@ -691,7 +691,7 @@ class AppViewModel(
 
     fun reanalyzeScore() = readerCoordinator.reanalyzeScore()
 
-    /** Презентационный режим Презентация: партитура без ожидания Ollama. */
+    /** Режим показа Akkord: партитура без ожидания Ollama. */
     fun applyPresentationScore() = readerCoordinator.applyPresentationScore()
 
     fun openBookmark(manga: Manga, chapter: Chapter) = readerCoordinator.openBookmark(manga, chapter)
@@ -1037,3 +1037,4 @@ class AppViewModel(
         }
     }
 }
+

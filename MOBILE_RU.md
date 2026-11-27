@@ -18,6 +18,9 @@ START_AKKORD_SERVER.bat
 py tools/akkord_server.py --host 0.0.0.0 --port 8787
 ```
 
+Если в архиве есть `dist\AkkordServer.exe`, Python не нужен — просто запусти
+`START_AKKORD_SERVER.bat`, он выберет exe автоматически.
+
 `0.0.0.0` нужен, чтобы телефон видел сервер по Wi-Fi.
 
 Узнай IP компьютера:

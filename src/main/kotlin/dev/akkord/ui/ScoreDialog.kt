@@ -258,7 +258,7 @@ fun ScoreDialog(
                 if (onPresentation != null) {
                     Spacer(Modifier.width(8.dp))
                     OutlinedButton(onClick = onPresentation) {
-                        Text("Презентация · мгновенно", color = Accent)
+                        Text("Akkord · мгновенно", color = Accent)
                     }
                 }
                 Spacer(Modifier.width(8.dp))

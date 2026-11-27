@@ -26,6 +26,8 @@ import argparse
 import base64
 import json
 import mimetypes
+import socket
+import sys
 import time
 import uuid
 import zipfile
@@ -174,10 +176,19 @@ def safe_ref_bytes(ref: str) -> tuple[bytes, str] | None:
         return None
 
 
+def local_ip() -> str:
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(("8.8.8.8", 80))
+            return probe.getsockname()[0]
+    except Exception:
+        return "127.0.0.1"
+
+
 class Handler(BaseHTTPRequestHandler):
     token: str = ""
     db_path: str = str(Path.home() / ".akkord" / "db.json")
-    mobile_dir: Path = Path(__file__).resolve().parent
+    mobile_dir: Path = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 
     def log_message(self, fmt: str, *args) -> None:
         print(f"[akkord-server] {self.address_string()} {fmt % args}")
@@ -371,7 +382,9 @@ def main() -> None:
     print(f"  db: {Handler.db_path}")
     print("Демо: plus@akkord.local / plus")
     if args.host == "0.0.0.0":
-        print("Телефон: открой http://<IP-компьютера>:%d/mobile" % args.port)
+        print("Телефон: открой http://%s:%d/mobile" % (local_ip(), args.port))
+    else:
+        print("Мобильная версия: http://127.0.0.1:%d/mobile" % args.port)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
