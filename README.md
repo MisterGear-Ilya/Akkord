@@ -6,20 +6,20 @@
 
 Стек: Kotlin, Compose Desktop, JDK 17+. Формат локальной библиотеки вдохновлён Local source из Mihon.
 
-Репозиторий: https://github.com/MisterGear-Ilya/Akkord · Архив версий 1–17: [versions/README_RU.md](versions/README_RU.md)
+Репозиторий: https://github.com/MisterGear-Ilya/Akkord · Архив версий 1–17: [versions/README_RU.md](versions/README_RU.md) · Телефон: [MOBILE_RU.md](MOBILE_RU.md)
 
-## Akkord 5.0 — Akkord Composer & Link Import
+## Akkord 5.1 — Mobile & Music
 
-Крупное обновление: Akkord стал не только читалкой, но и **универсальным импортёром**.
+Версия 5.1 добавляет три вещи:
 
-- **Akkord Auto** — новый композитор: сразу показывает презентационную партитуру, а затем сам уточняет её через сервер или Ollama. В выборе теперь шесть режимов: Авто, Akkord, Akkord Auto, Правила, Ollama, Сервер.
-- **Импорт по ссылке** — вставь URL главы, книги или страницы тайтла. Akkord сам найдёт текст, изображения и список глав, покажет превью и добавит в библиотеку только после подтверждения.
-- **Много AI-выбора**: провайдеры, installed-модели Ollama, серверные партитуры и Akkord Presenter.
-- Остальное из 4.8–4.9: Aurora Score, скруглённое меню, скроллбары, Akkord ID.
+- **Akkord Mobile** — веб-читалка для телефона. Сервер отдаёт библиотеку с компьютера, главы, текст и страницы манги.
+- **Ручной и автоматический жанр музыки** — новый трек получает жанр по тегам, названию и BPM; жанр можно исправить вручную.
+- **Сервер** — `/mobile`, `/api/library`, `/api/chapter` и партитура в одном процессе.
 
+Для телефона: `START_AKKORD_SERVER.bat`, затем `http://<IP-компьютера>:8787/mobile`. Подробно — [MOBILE_RU.md](MOBILE_RU.md).
+
+- Полный список 5.1: [UPDATE_5.1_RU.md](UPDATE_5.1_RU.md)
 - Полный список 5.0: [UPDATE_5.0_RU.md](UPDATE_5.0_RU.md)
-- Akkord Presenter: [UPDATE_4.9_RU.md](UPDATE_4.9_RU.md)
-- Aurora: [UPDATE_4.8_RU.md](UPDATE_4.8_RU.md)
 - Серверные партитуры: [SCORE_SERVER_RU.md](SCORE_SERVER_RU.md)
 - 100 идей: [IDEAS_100_ANIME_RU.md](IDEAS_100_ANIME_RU.md)
 - Ещё 100 идей: [IDEAS_200_NEXT_RU.md](IDEAS_200_NEXT_RU.md)
@@ -56,7 +56,7 @@
 
 ## Phase 6 — Design System & Personalization
 
-Подробный состав изменений и проверки: [PHASE6_DESIGN_SYSTEM_RU.md](PHASE6_DESIGN_SYSTEM_RU.md). Текущая версия проекта: **5.0.0**. Обновление каталога: [CATALOG_REDESIGN_RU.md](CATALOG_REDESIGN_RU.md). Исправления фильтрации и локального AI: [CATALOG_AI_FIX_1.7.2_RU.md](CATALOG_AI_FIX_1.7.2_RU.md).
+Подробный состав изменений и проверки: [PHASE6_DESIGN_SYSTEM_RU.md](PHASE6_DESIGN_SYSTEM_RU.md). Текущая версия проекта: **5.1.0**. Обновление каталога: [CATALOG_REDESIGN_RU.md](CATALOG_REDESIGN_RU.md). Исправления фильтрации и локального AI: [CATALOG_AI_FIX_1.7.2_RU.md](CATALOG_AI_FIX_1.7.2_RU.md).
 
 - **Динамическая тема:** Midnight, AMOLED и Graphite; акценты Lavender, Mint, Rose и Sky. Новые настройки сохраняются в `db.json`, старые базы получают значения по умолчанию.
 - **Адаптивная навигация:** боковая панель автоматически переходит в компактный режим на узких окнах; можно закрепить компактный вид в настройках.
@@ -276,6 +276,7 @@ src/test/     unit- и UI-тесты
 ## Akkord 1.9.4
 
 Vision-анализ манхвы отправляет каждую страницу отдельным запросом. Если отдельное изображение превышает контекст модели, оно автоматически уменьшается и отправляется повторно. При недоступности Vision используется помеченный локальный резервный анализ LA.
+
 
 
 

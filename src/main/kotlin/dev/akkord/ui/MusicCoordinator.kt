@@ -150,7 +150,19 @@ internal class MusicCoordinator(
                             genreConfidence = cached.confidence,
                             genreSubgenre = cached.subgenre,
                         )
-                    } ?: track
+                    } ?: run {
+                        val quick = MusicGenreAnalyzer.fallback(track)
+                        if (quick != null && track.genre.isNullOrBlank()) {
+                            track.copy(
+                                genre = quick.genre,
+                                genreSource = "Правила",
+                                genreConfidence = quick.confidence,
+                                genreSubgenre = quick.subgenre,
+                            )
+                        } else {
+                            track
+                        }
+                    }
                 }
                 musicTracks.value = tracks
                 val waitingForAi = tracks.count { repo.musicGenre(it.path, it.fingerprint) == null }
@@ -375,6 +387,40 @@ internal class MusicCoordinator(
                 notify(musicLibraryStatus.value)
             }
         }
+    }
+
+    /** Ручной жанр: пользовательский выбор важнее ID3 и локальной эвристики. */
+    fun setTrackGenre(track: MusicTrack, genre: String, subgenre: String) {
+        val cleanGenre = genre.trim().take(64)
+        if (cleanGenre.isBlank()) {
+            notify("Жанр не может быть пустым")
+            return
+        }
+        val cleanSubgenre = subgenre.trim().take(64)
+        repo.saveMusicGenre(
+            track.path,
+            MusicGenreRecord(
+                fingerprint = track.fingerprint,
+                genre = cleanGenre,
+                subgenre = cleanSubgenre,
+                confidence = 1f,
+                model = "manual",
+            ),
+        )
+        musicTracks.value = musicTracks.value.map { current ->
+            if (current.path == track.path) {
+                current.copy(
+                    genre = cleanGenre,
+                    genreSource = "Вручную",
+                    genreConfidence = 1f,
+                    genreSubgenre = cleanSubgenre,
+                )
+            } else {
+                current
+            }
+        }
+        if (repo.settings.useLocalMusic) applyLibraryToCurrentScore()
+        notify("Жанр сохранён: $cleanGenre")
     }
 
     fun previewTrack(track: MusicTrack) {

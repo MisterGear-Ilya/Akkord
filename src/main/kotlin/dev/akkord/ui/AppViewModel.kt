@@ -731,6 +731,8 @@ class AppViewModel(
     fun clearMusicLibrary() = musicCoordinator.clearMusicLibrary()
     fun setUseLocalMusic(enabled: Boolean) = musicCoordinator.setUseLocalMusic(enabled)
     fun previewTrack(track: MusicTrack) = musicCoordinator.previewTrack(track)
+    fun setTrackGenre(track: MusicTrack, genre: String, subgenre: String) =
+        musicCoordinator.setTrackGenre(track, genre, subgenre)
     fun generateMusicForCurrentScene() = musicCoordinator.generateMusicForCurrentScene()
 
     // ------------------------------------------------------ новые главы

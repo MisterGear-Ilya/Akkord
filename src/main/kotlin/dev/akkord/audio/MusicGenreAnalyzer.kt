@@ -66,6 +66,38 @@ object MusicGenreAnalyzer {
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    /**
+     * Быстрый локальный жанр без Ollama: по тегам, названию и BPM.
+     * Нужен, чтобы новый трек сразу получил осмысленный жанр.
+     */
+    fun fallback(track: MusicTrack): Result? {
+        val text = listOfNotNull(track.title, track.album, track.artist, track.genre, track.path)
+            .joinToString(" ").lowercase()
+        val keywordGenre = when {
+            listOf("lofi", "lo-fi", "chill", "study", "relax").any { it in text } -> "Lo-Fi"
+            listOf("classical", "piano", "orchestra", "violin", "симфон", "классик").any { it in text } -> "Classical"
+            listOf("rock", "metal", "guitar", "рок", "метал").any { it in text } -> "Rock"
+            listOf("rap", "hip-hop", "хип-хоп", "рэп").any { it in text } -> "Hip-Hop"
+            listOf("jazz", "джаз", "blues").any { it in text } -> "Jazz"
+            listOf("ambient", "drone", "atmos", "эмбиент").any { it in text } -> "Ambient"
+            listOf("electronic", "edm", "synth", "techno", "house", "электрон").any { it in text } -> "Electronic"
+            listOf("folk", "фолк", "acoustic", "акуст").any { it in text } -> "Folk"
+            listOf("pop", "поп").any { it in text } -> "Pop"
+            else -> null
+        }
+        if (keywordGenre != null) return Result(keywordGenre, "", 0.3f, "rules-local")
+        val bpm = track.bpm ?: return null
+        val genre = when {
+            bpm >= 150 -> "Drum & Bass"
+            bpm >= 120 -> "Electronic"
+            bpm >= 95 -> "Pop"
+            bpm >= 75 -> "Rock"
+            bpm >= 50 -> "Chill"
+            else -> return null
+        }
+        return Result(genre, "", 0.22f, "rules-local")
+    }
+
     @Volatile
     var lastError: String? = null
         private set

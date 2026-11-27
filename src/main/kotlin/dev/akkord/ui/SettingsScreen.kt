@@ -1,4 +1,4 @@
-package dev.akkord.ui
+﻿package dev.akkord.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,6 +58,7 @@ import dev.akkord.data.sources.Sources
 import dev.akkord.core.ReadingMode
 import dev.akkord.auth.Privilege
 import dev.akkord.audio.ScoreProvider
+import dev.akkord.audio.MusicTrack
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -72,6 +73,7 @@ fun SettingsScreen(vm: AppViewModel, state: AppState) {
     val musicLibraryStatus by vm.musicLibraryStatus.collectAsState()
     val scoreServerStatus by vm.scoreServerStatus.collectAsState()
     var selectedGroup by remember { mutableStateOf("Обзор") }
+    var genreTrack by remember { mutableStateOf<MusicTrack?>(null) }
     val settingsScroll = rememberScrollState()
     val groups = listOf("Обзор", "Внешний вид", "Чтение", "Музыка", "ИИ", "Библиотека", "Источники", "Данные")
     fun show(group: String) = selectedGroup == "Обзор" || selectedGroup == group
@@ -439,6 +441,7 @@ fun SettingsScreen(vm: AppViewModel, state: AppState) {
                             )
                         }
                         TextButton(onClick = { vm.previewTrack(track) }) { Text("♪") }
+                        TextButton(onClick = { genreTrack = track }) { Text("Жанр") }
                     }
                 }
                 if (musicTracks.size > 12) {
@@ -446,6 +449,16 @@ fun SettingsScreen(vm: AppViewModel, state: AppState) {
                         "Показаны первые 12 треков. Остальные тоже участвуют в подборе.",
                         color = TextDim,
                         style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+                genreTrack?.let { track ->
+                    MusicGenreDialog(
+                        track = track,
+                        onSave = { genre, subgenre ->
+                            vm.setTrackGenre(track, genre, subgenre)
+                            genreTrack = null
+                        },
+                        onDismiss = { genreTrack = null },
                     )
                 }
             }
@@ -1075,7 +1088,7 @@ fun SettingsScreen(vm: AppViewModel, state: AppState) {
 
         Section("О приложении", null, visible = show("Данные")) {
             Text(
-                "Akkord 5.0 · ${state.mangas.size} тайтлов · ${state.chapters.size} глав",
+                "Akkord 5.1 · ${state.mangas.size} тайтлов · ${state.chapters.size} глав",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(6.dp))
@@ -1355,6 +1368,7 @@ private fun SliderRow(
         )
     }
 }
+
 
 
 
