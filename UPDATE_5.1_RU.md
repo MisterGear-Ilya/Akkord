@@ -6,6 +6,12 @@
 
 ## 1. Akkord на телефоне
 
+Готовый APK:
+
+**https://github.com/MisterGear-Ilya/Akkord/releases/tag/v5.1-mobile**
+
+Или `release/AkkordMobile-5.1.apk` в архиве.
+
 Запусти на компьютере:
 
 ```bat

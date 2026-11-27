@@ -82,10 +82,10 @@ http://192.168.1.42:8787/mobile
 
 ## 6. APK
 
-Готовый APK уже собран:
+Готовый APK уже собран и лежит в GitHub Releases:
 
-```text
-release\AkkordMobile-5.1.apk
-```
+**https://github.com/MisterGear-Ilya/Akkord/releases/tag/v5.1-mobile**
+
+И в архиве: `release/AkkordMobile-5.1.apk`.
 
 Инструкция: [ANDROID_APK_RU.md](ANDROID_APK_RU.md).
