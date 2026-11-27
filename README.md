@@ -1,4 +1,4 @@
-# Аккорд
+﻿# Аккорд
 
 **Akkord** — локальное пространство для чтения книг, манги и манхвы с музыкой по атмосфере главы. Reader — центр приложения; источники дают контент, музыка создаёт настроение, а локальный ИИ помогает анализировать сцены.
 
@@ -6,7 +6,7 @@
 
 Стек: Kotlin, Compose Desktop, JDK 17+. Формат локальной библиотеки вдохновлён Local source из Mihon.
 
-Репозиторий: https://github.com/MisterGear-Ilya/Library-with-read-Akkord · Архив версий 1–17: [versions/README_RU.md](versions/README_RU.md)
+Репозиторий: https://github.com/MisterGear-Ilya/Akkord · Архив версий 1–17: [versions/README_RU.md](versions/README_RU.md)
 
 ## Akkord 5.0 — Akkord Composer & Link Import
 
@@ -276,6 +276,7 @@ src/test/     unit- и UI-тесты
 ## Akkord 1.9.4
 
 Vision-анализ манхвы отправляет каждую страницу отдельным запросом. Если отдельное изображение превышает контекст модели, оно автоматически уменьшается и отправляется повторно. При недоступности Vision используется помеченный локальный резервный анализ LA.
+
 
 
 
