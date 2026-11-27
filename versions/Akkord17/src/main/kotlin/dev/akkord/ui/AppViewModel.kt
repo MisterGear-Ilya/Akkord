@@ -1,0 +1,877 @@
+package dev.akkord.ui
+
+import dev.akkord.audio.ChapterScore
+import dev.akkord.audio.CodeNarrator
+import dev.akkord.audio.Mood
+import dev.akkord.audio.MusicTrack
+import dev.akkord.audio.ScoreEngine
+import dev.akkord.core.Chapter
+import dev.akkord.core.ChapterPayload
+import dev.akkord.core.ContentKind
+import dev.akkord.core.LibraryStatus
+import dev.akkord.core.Manga
+import dev.akkord.core.MangaFormat
+import dev.akkord.core.ReadingMode
+import dev.akkord.data.CrossSourceIndex
+import dev.akkord.data.Media
+import dev.akkord.data.Repository
+import dev.akkord.data.Settings
+import dev.akkord.data.sourceEnabled
+import dev.akkord.data.sources.Source
+import dev.akkord.data.sources.FormatAwareSource
+import dev.akkord.data.sources.CustomApiConfig
+import dev.akkord.data.sources.SourceUnavailable
+import dev.akkord.data.sources.Sources
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.swing.Swing
+import kotlinx.coroutines.withContext
+import java.awt.Desktop
+import java.io.File
+import java.net.URI
+import java.nio.file.Files
+import javax.swing.JFileChooser
+
+sealed interface Screen {
+    data object Home : Screen
+    data object Library : Screen
+    data object Browse : Screen
+    data object History : Screen
+    data object Bookmarks : Screen
+    data object NewChapters : Screen
+    data object Settings : Screen
+    data object Reader : Screen
+    data class MangaDetail(val mangaId: String) : Screen
+    data class SourceCatalog(val sourceId: String) : Screen
+    data object GlobalSearch : Screen
+}
+
+enum class CatalogMode { POPULAR, LATEST, SEARCH }
+
+data class SearchSourceIssue(val sourceName: String, val message: String)
+data class SearchSourceStat(
+    val sourceId: String,
+    val sourceName: String,
+    val resultCount: Int,
+    val error: String? = null,
+    val pagesLoaded: Int = 0,
+    val hasMore: Boolean = true,
+    val loading: Boolean = false,
+)
+
+enum class NetworkState { CHECKING, ONLINE, OFFLINE }
+
+data class ReaderState(
+    val manga: Manga,
+    val chapter: Chapter,
+    val payload: ChapterPayload,
+    val score: ChapterScore,
+    val chapters: List<Chapter>,
+)
+
+/** Строка раздела «Новинки»: тайтл и конкретная новая глава. */
+data class NewChapterItem(val manga: Manga, val chapter: Chapter)
+
+internal data class SearchOutcome(
+    val source: Source,
+    val items: List<Manga>,
+    val error: String?,
+    val pagesLoaded: Int = 0,
+    val pendingItems: List<Manga> = emptyList(),
+    val hasMore: Boolean = true,
+)
+
+/**
+ * Состояние интерфейса и все действия. Никакой магии: экраны читают Flow,
+ * действия дергают репозиторий и источники в фоне.
+ */
+class AppViewModel(
+    val repo: Repository = Repository(),
+    private val autoImportLocal: Boolean = true,
+    private val autoConnectServices: Boolean = autoImportLocal,
+) {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Swing)
+    private var chapterLoadJob: Job? = null
+    private var chapterLoadGeneration = 0L
+
+    val screen = MutableStateFlow<Screen>(Screen.Home)
+    val detail = MutableStateFlow<Manga?>(null)
+    val chapters = MutableStateFlow<List<Chapter>>(emptyList())
+    val chaptersError = MutableStateFlow<String?>(null)
+    val busy = MutableStateFlow(false)
+    val message = MutableStateFlow<String?>(null)
+    val pendingTitleReading = MutableStateFlow<PendingTitleReadingRequest?>(null)
+    private var narrationJob: Job? = null
+
+    private val catalogCoordinator = CatalogCoordinator(repo, scope, ::notify, ::go)
+    val catalogBusy = catalogCoordinator.catalogBusy
+    val catalog = catalogCoordinator.catalog
+    val catalogError = catalogCoordinator.catalogError
+    val catalogMode = catalogCoordinator.catalogMode
+    val catalogQuery = catalogCoordinator.catalogQuery
+    val catalogPage = catalogCoordinator.catalogPage
+    val globalSearchResults = catalogCoordinator.globalSearchResults
+    val globalSearchIssues = catalogCoordinator.globalSearchIssues
+    val globalSearchBusy = catalogCoordinator.globalSearchBusy
+    val globalSearchQuery = catalogCoordinator.globalSearchQuery
+    val globalSearchSources = catalogCoordinator.globalSearchSources
+    val globalSearchStats = catalogCoordinator.globalSearchStats
+    val globalSearchPageNumber = catalogCoordinator.globalSearchPageNumber
+    val globalBrowseMode = catalogCoordinator.globalBrowseMode
+
+    private val sourceManagementCoordinator = SourceManagementCoordinator(repo, scope, ::notify)
+    val suwayomiStatus = sourceManagementCoordinator.suwayomiStatus
+    val suwayomiExtensions = sourceManagementCoordinator.suwayomiExtensions
+    val customApiTestStatus = sourceManagementCoordinator.customApiTestStatus
+
+    private val serviceDiagnostics = ServiceDiagnosticsCoordinator(
+        repo = repo,
+        scope = scope,
+        suwayomiStatus = suwayomiStatus,
+        suwayomiExtensions = suwayomiExtensions,
+        mergeSources = sourceManagementCoordinator::mergeSuwayomiSources,
+    )
+    val network = serviceDiagnostics.network
+    val aiStatus = serviceDiagnostics.aiStatus
+    val aiModels = serviceDiagnostics.aiModels
+    val comXStatus = serviceDiagnostics.comXStatus
+    val remangaStatus = serviceDiagnostics.remangaStatus
+
+    val reader = MutableStateFlow<ReaderState?>(null)
+    val musicLabel = MutableStateFlow<String?>(null)
+    val readerPosition = MutableStateFlow(0)
+
+    val scoreEngine = ScoreEngine { label -> musicLabel.value = label }
+
+    private val musicCoordinator = MusicCoordinator(
+        repo = repo,
+        scope = scope,
+        scoreEngine = scoreEngine,
+        reader = reader,
+        readerPosition = readerPosition,
+        lastSavedPage = { lastSavedPage },
+        notify = ::notify,
+    )
+    val musicTracks = musicCoordinator.musicTracks
+    val musicLibraryStatus = musicCoordinator.musicLibraryStatus
+    val audioPlaybackState = musicCoordinator.audioPlaybackState
+
+    private val readingAssistantCoordinator = ReadingAssistantCoordinator(repo, scope, reader, readerPosition)
+    val assistant = readingAssistantCoordinator.assistant
+    val assistantBusy = readingAssistantCoordinator.busy
+    val assistantStatus = readingAssistantCoordinator.status
+    val assistantAnswer = readingAssistantCoordinator.answer
+    val assistantQuestionBusy = readingAssistantCoordinator.questionBusy
+    /** Состояние проверки новых глав отслеживаемых произведений. */
+    val trackingBusy = MutableStateFlow(false)
+    val trackingStatus = MutableStateFlow<String?>(null)
+
+    private var lastSavedPage = -1
+
+    private val readerCoordinator = ReaderCoordinator(
+        repo = repo,
+        scope = scope,
+        screen = screen,
+        detail = detail,
+        chapters = chapters,
+        chaptersError = chaptersError,
+        legacyBusy = busy,
+        reader = reader,
+        readerPosition = readerPosition,
+        musicLabel = musicLabel,
+        scoreEngine = scoreEngine,
+        sourceById = ::sourceById,
+        fetchChaptersWithFallback = ::fetchChaptersWithFallback,
+        aiStatus = aiStatus,
+        withLocalMusic = musicCoordinator::withLocalMusic,
+        assistantReset = readingAssistantCoordinator::reset,
+        notify = ::notify,
+        friendly = ::friendly,
+        lastSavedPage = { lastSavedPage },
+        updateLastSavedPage = { lastSavedPage = it },
+    )
+
+    val readerBusy = readerCoordinator.busy
+
+    private val libraryTrackingCoordinator = LibraryTrackingCoordinator(
+        repo = repo,
+        scope = scope,
+        detail = detail,
+        reader = reader,
+        chapters = chapters,
+        chaptersError = chaptersError,
+        screen = screen,
+        trackingBusy = trackingBusy,
+        trackingStatus = trackingStatus,
+        sourceById = ::sourceById,
+        fetchChaptersWithFallback = ::fetchChaptersWithFallback,
+        sourceName = ::sourceName,
+        notify = ::notify,
+    )
+    val libraryBusy = libraryTrackingCoordinator.busy
+
+    // ------------------------------------------------------------- навигация
+
+    fun go(target: Screen) {
+        if (target !is Screen.MangaDetail) cancelChapterLoad()
+        if (target != Screen.Reader) {
+            stopReaderNarration()
+            readerCoordinator.leave()
+        }
+        screen.value = target
+        if (target is Screen.Library) detail.value = null
+    }
+
+    fun notify(text: String) {
+        message.value = text
+    }
+
+    fun clearMessage() {
+        message.value = null
+    }
+
+    fun close() {
+        cancelChapterLoad()
+        stopReaderNarration()
+        readerCoordinator.close()
+        readingAssistantCoordinator.close()
+        libraryTrackingCoordinator.close()
+        catalogCoordinator.close()
+        serviceDiagnostics.close()
+        scope.cancel()
+    }
+
+    // ------------------------------------------------------------- библиотека
+
+    fun openManga(manga: Manga) {
+        stopReaderNarration()
+        readerCoordinator.rememberOrigin()
+        if (reader.value != null) readerCoordinator.leave()
+        detail.value = manga
+        chapters.value = emptyList()
+        chaptersError.value = null
+        screen.value = Screen.MangaDetail(manga.id)
+        loadChapters(manga)
+    }
+
+    fun loadChapters(manga: Manga) {
+        cancelChapterLoad()
+        val generation = chapterLoadGeneration
+        busy.value = true
+        chaptersError.value = null
+        chapterLoadJob = scope.launch {
+            try {
+                val source = sourceById(manga.sourceId)
+                val primary = source?.takeIf { !it.online || repo.settings.sourceEnabled(it.id) }
+                val cached = repo.chaptersOf(manga.id)
+                val enriched = withContext(Dispatchers.IO) {
+                    runCatching { primary?.details(manga) }.getOrNull() ?: manga
+                }.copy(id = manga.id, sourceId = manga.sourceId)
+                if (generation != chapterLoadGeneration || detail.value?.id != manga.id) return@launch
+                if (repo.inLibrary(enriched.id)) repo.updateManga(enriched)
+                val result = withContext(Dispatchers.IO) { fetchChaptersWithFallback(enriched, primary) }
+                if (generation != chapterLoadGeneration || detail.value?.id != manga.id) return@launch
+                val fetched = result.first
+                val list = if (repo.inLibrary(enriched.id) && fetched.isNotEmpty()) {
+                    repo.addManga(enriched, fetched)
+                    repo.chaptersOf(enriched.id)
+                } else if (fetched.isNotEmpty()) fetched else cached
+                chapters.value = list
+                detail.value = repo.manga(enriched.id) ?: enriched
+                if (list.isEmpty()) {
+                    chaptersError.value = result.second ?: "Источники не вернули список глав. Возможно, у этого тайтла нет доступного перевода."
+                } else if (result.second != null) {
+                    chaptersError.value = result.second
+                }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                if (generation == chapterLoadGeneration && detail.value?.id == manga.id) {
+                    chapters.value = repo.chaptersOf(manga.id)
+                    chaptersError.value = friendly(t)
+                    if (chapters.value.isEmpty()) notify("Главы не загрузились: ${friendly(t)}")
+                }
+            } finally {
+                if (generation == chapterLoadGeneration) {
+                    busy.value = false
+                    chapterLoadJob = null
+                }
+            }
+        }
+    }
+
+    private fun cancelChapterLoad() {
+        chapterLoadGeneration += 1
+        chapterLoadJob?.cancel()
+        chapterLoadJob = null
+        busy.value = false
+    }
+
+    private suspend fun fetchChaptersWithFallback(
+        manga: Manga,
+        primary: Source?,
+    ): Pair<List<Chapter>, String?> {
+        val errors = ArrayList<String>()
+        if (primary == null) {
+            errors += "Основной источник «${manga.sourceId}» не подключён"
+        } else {
+            try {
+                val primaryChapters = withTimeoutOrNull(12_000L) {
+                    primary.chapters(manga).filter { it.id.isNotBlank() && it.url.isNotBlank() }
+                }
+                if (!primaryChapters.isNullOrEmpty()) {
+                    return primaryChapters.map { it.copy(mangaId = manga.id, sourceId = it.sourceId ?: primary.id) } to null
+                }
+                errors += if (primaryChapters == null) "${primary.name}: превышено время ожидания" else "${primary.name}: список глав пуст"
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                errors += "${primary.name}: ${friendly(t)}"
+            }
+        }
+
+        if (manga.kind != ContentKind.MANGA || manga.sourceId == "local") {
+            return emptyList<Chapter>() to errors.joinToString("; ").takeIf { it.isNotBlank() }
+        }
+
+        val alternatives = Sources.all(
+            repo.settings.customSources,
+            repo.settings.suwayomiUrl,
+            repo.settings.suwayomiSources,
+            repo.settings.senkuroBearerToken,
+        ).asSequence()
+            .filter { it.online && it.id != primary?.id && repo.settings.sourceEnabled(it.id) }
+            .filter { ContentKind.MANGA in it.kinds && (manga.format == MangaFormat.UNKNOWN || manga.format !in it.unsupportedFormats) }
+            .sortedBy { fallbackSourcePriority(it) }
+            .take(6)
+            .toList()
+
+        val searchTitles = (listOf(manga.title) + manga.alternateTitles)
+            .map(String::trim)
+            .filter(String::isNotBlank)
+            .distinctBy { normalizeTitle(it) }
+            .take(3)
+
+        for (candidate in alternatives) {
+            val found = try {
+                withTimeoutOrNull(5_500L) {
+                    val matches = LinkedHashMap<String, Manga>()
+                    for (title in searchTitles) {
+                        val page = if (manga.format != MangaFormat.UNKNOWN && candidate is FormatAwareSource) {
+                            candidate.searchByFormat(title, 0, manga.format)
+                        } else candidate.search(title, 0)
+                        page.filter { equivalentTitle(manga, it) &&
+                            (manga.format == MangaFormat.UNKNOWN || it.format == MangaFormat.UNKNOWN || it.format == manga.format) }
+                            .forEach { matches.putIfAbsent(it.id, it) }
+                        if (matches.isNotEmpty() && matches.size >= 3) break
+                    }
+                    if (matches.isEmpty()) return@withTimeoutOrNull emptyList<Chapter>()
+
+                    for (match in matches.values.take(4)) {
+                        val full = runCatching { candidate.details(match) }.getOrNull() ?: match
+                        val chapterList = candidate.chapters(full)
+                            .filter { it.id.isNotBlank() && it.url.isNotBlank() }
+                        if (chapterList.isNotEmpty()) {
+                            return@withTimeoutOrNull chapterList.map { chapter ->
+                                chapter.copy(mangaId = manga.id, sourceId = candidate.id)
+                            }
+                        }
+                    }
+                    emptyList()
+                }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                errors += "${candidate.name}: ${friendly(t)}"
+                null
+            }
+            if (!found.isNullOrEmpty()) {
+                return found.distinctBy { it.id } to "Главы получены из альтернативного источника «${candidate.name}», потому что ${primary?.name ?: "основной источник"} не отдал список."
+            }
+            if (found == null) errors += "${candidate.name}: превышено время ожидания"
+            else errors += "${candidate.name}: совпадение найдено, но источник не вернул доступные главы"
+        }
+
+        return emptyList<Chapter>() to buildString {
+            append("Главы не удалось получить ни из основного, ни из резервных источников.")
+            if (errors.isNotEmpty()) append(" ").append(errors.distinct().joinToString("; "))
+            append(" Проверь расширения Suwayomi или повтори загрузку глав.")
+        }
+    }
+
+    private fun fallbackSourcePriority(source: Source): Int = when {
+        source.id.startsWith("suwayomi:") && (source.name + " " + source.siteUrl).lowercase().replace(Regex("[^a-z0-9]"), "").contains("mangafire") -> 0
+        source.id == "mangadex" -> 1
+        source.id == "mangalib-direct" -> 2
+        source.id == "remanga" -> 3
+        source.id == "senkuro-direct" -> 4
+        source.id.startsWith("suwayomi:") -> 5
+        else -> 6
+    }
+
+    private fun equivalentTitle(first: Manga, second: Manga): Boolean {
+        val firstNames = (listOf(first.title) + first.alternateTitles).filter { it.isNotBlank() }
+        val secondNames = (listOf(second.title) + second.alternateTitles).filter { it.isNotBlank() }
+        return firstNames.any { left -> secondNames.any { right -> equivalentTitleText(left, right) } }
+    }
+
+    private fun normalizeTitle(value: String): String = value.lowercase()
+        .replace(Regex("[^\\p{L}\\p{N}]+"), "")
+        .trim()
+
+    private fun equivalentTitleText(first: String, second: String): Boolean {
+        val a = normalizeTitle(first)
+        val b = normalizeTitle(second)
+        if (a.isBlank() || b.isBlank()) return false
+        if (a == b) return true
+        if (minOf(a.length, b.length) >= 8 && (a.startsWith(b) || b.startsWith(a))) return true
+        val firstTokens = first.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.length > 1 }.toSet()
+        val secondTokens = second.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.length > 1 }.toSet()
+        if (firstTokens.isEmpty() || secondTokens.isEmpty()) return false
+        val overlap = firstTokens.intersect(secondTokens).size.toDouble()
+        return overlap / minOf(firstTokens.size, secondTokens.size) >= 0.8 &&
+            minOf(firstTokens.size, secondTokens.size) >= 2
+    }
+
+    fun addToLibrary(manga: Manga) = libraryTrackingCoordinator.addToLibrary(manga)
+
+    fun removeFromLibrary(manga: Manga) = libraryTrackingCoordinator.removeFromLibrary(manga)
+
+    fun removeSourceFromLibrary(mangaId: String) =
+        libraryTrackingCoordinator.removeSourceFromLibrary(mangaId)
+
+    fun setLibraryStatus(mangaId: String, status: LibraryStatus) =
+        libraryTrackingCoordinator.setLibraryStatus(mangaId, status)
+
+    fun setReadingMode(mode: ReadingMode, manga: Manga? = null) =
+        readerCoordinator.setReadingMode(mode, manga)
+
+    fun importLocal() = libraryTrackingCoordinator.importLocal()
+
+    fun resume(manga: Manga) = startReading(manga)
+
+    /**
+     * Полный путь чтения из поиска: при необходимости догружает карточку и главы,
+     * сохраняет произведение в библиотеку и открывает последнюю/первую главу.
+     * Поэтому кнопка «Читать» не зависит от того, успел ли экран деталей получить главы.
+     */
+    fun startReading(manga: Manga) {
+        if (!requestTitleModeIfNeeded(PendingTitleReadingRequest(manga))) {
+            stopReaderNarration()
+            readerCoordinator.startReading(manga)
+        }
+    }
+
+    fun openChapter(manga: Manga, chapter: Chapter, startPage: Int? = null) {
+        val request = PendingTitleReadingRequest(manga, chapter, startPage)
+        if (!requestTitleModeIfNeeded(request)) {
+            stopReaderNarration()
+            readerCoordinator.openChapter(manga, chapter, startPage)
+        }
+    }
+
+    private fun requestTitleModeIfNeeded(request: PendingTitleReadingRequest): Boolean {
+        val selected = TitleReadingMode.fromKey(repo.settings.titleNarrationModes[request.manga.id])
+        if (selected != null) return false
+        pendingTitleReading.value = request
+        return true
+    }
+
+    fun confirmTitleReadingMode(mode: TitleReadingMode) {
+        val request = pendingTitleReading.value ?: return
+        val settings = repo.settings
+        repo.applySettings(
+            settings.copy(titleNarrationModes = settings.titleNarrationModes + (request.manga.id to mode.key)),
+        )
+        pendingTitleReading.value = null
+        if (request.chapter == null) readerCoordinator.startReading(request.manga)
+        else readerCoordinator.openChapter(request.manga, request.chapter, request.startPage)
+    }
+
+    fun dismissTitleReadingMode() {
+        pendingTitleReading.value = null
+    }
+
+    fun speakReaderText(mangaId: String, text: String) {
+        val mode = TitleReadingMode.fromKey(repo.settings.titleNarrationModes[mangaId])
+        if (mode?.usesVoice != true || text.isBlank()) {
+            stopReaderNarration()
+            return
+        }
+        narrationJob?.cancel()
+        CodeNarrator.stop()
+        narrationJob = scope.launch(Dispatchers.IO) {
+            try {
+                CodeNarrator.speak(text)
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                withContext(Dispatchers.Swing) {
+                    notify(error.message ?: "Не удалось запустить системную озвучку")
+                }
+            }
+        }
+    }
+
+    fun stopReaderNarration() {
+        narrationJob?.cancel()
+        narrationJob = null
+        CodeNarrator.stop()
+    }
+
+    // --------------------------------------------------------------- чтение
+
+    fun downloadChapterOffline(manga: Manga, chapter: Chapter) =
+        readerCoordinator.downloadChapterOffline(manga, chapter)
+
+
+    fun reanalyzeScore() = readerCoordinator.reanalyzeScore()
+
+    fun openBookmark(manga: Manga, chapter: Chapter) = readerCoordinator.openBookmark(manga, chapter)
+
+    fun toggleCurrentBookmark() = readerCoordinator.toggleCurrentBookmark()
+
+    // ------------------------------------------------------- единая библиотека
+
+    /** Текущая группировка библиотеки по произведениям, а не по источникам. */
+    fun libraryIndex(): CrossSourceIndex = libraryTrackingCoordinator.libraryIndex()
+
+    fun libraryMatchFor(candidate: Manga): Manga? = libraryTrackingCoordinator.libraryMatchFor(candidate)
+
+    fun linkSource(candidate: Manga) = libraryTrackingCoordinator.linkSource(candidate)
+
+    fun unlinkSource(manga: Manga, linkedId: String) = libraryTrackingCoordinator.unlinkSource(manga, linkedId)
+
+    // ------------------------------------------------------ помощник читателя
+
+    fun openAssistant() = readingAssistantCoordinator.openAssistant()
+    fun closeAssistant() = readingAssistantCoordinator.closeAssistant()
+    fun analyzeReading() = readingAssistantCoordinator.analyzeReading()
+    fun askAssistant(question: String) = readingAssistantCoordinator.askQuestion(question)
+
+    // --------------------------------------------------------------- музыка
+
+    fun setMusicEnabled(enabled: Boolean) = musicCoordinator.setMusicEnabled(enabled)
+    fun toggleAudioPause() = musicCoordinator.toggleAudioPause()
+    fun setVolume(volume: Float) = musicCoordinator.setVolume(volume)
+    fun previewVolume(volume: Float) = musicCoordinator.previewVolume(volume)
+    fun setMusicCrossfadeMs(value: Int) = musicCoordinator.setMusicCrossfadeMs(value)
+    fun saveScore(score: ChapterScore) = musicCoordinator.saveScore(score)
+    fun previewMood(mood: Mood) = musicCoordinator.previewMood(mood)
+    fun stopPreview() = musicCoordinator.stopPreview()
+    fun pickMusicLibraryFolder() = musicCoordinator.pickMusicLibraryFolder()
+    fun rescanMusicLibrary(silent: Boolean = false) = musicCoordinator.rescanMusicLibrary(silent)
+    fun clearMusicLibrary() = musicCoordinator.clearMusicLibrary()
+    fun setUseLocalMusic(enabled: Boolean) = musicCoordinator.setUseLocalMusic(enabled)
+    fun previewTrack(track: MusicTrack) = musicCoordinator.previewTrack(track)
+    fun generateMusicForCurrentScene() = musicCoordinator.generateMusicForCurrentScene()
+
+    // ------------------------------------------------------ новые главы
+
+    fun setTracked(manga: Manga, tracked: Boolean) = libraryTrackingCoordinator.setTracked(manga, tracked)
+
+    fun toggleTracked(manga: Manga) = libraryTrackingCoordinator.toggleTracked(manga)
+
+    fun openNewChapters() = libraryTrackingCoordinator.openNewChapters()
+
+    fun newChapterItems(): List<NewChapterItem> = libraryTrackingCoordinator.newChapterItems()
+
+    fun newChaptersCount(): Int = libraryTrackingCoordinator.newChaptersCount()
+
+    fun markNewChaptersSeen(mangaId: String) = libraryTrackingCoordinator.markNewChaptersSeen(mangaId)
+
+    fun markAllNewChaptersSeen() = libraryTrackingCoordinator.markAllNewChaptersSeen()
+
+    fun refreshTracked(force: Boolean = true) = libraryTrackingCoordinator.refreshTracked(force)
+
+    fun toggleCurrentRead() = readerCoordinator.toggleCurrentRead()
+
+    fun toggleChapterRead(chapter: Chapter) = readerCoordinator.toggleChapterRead(chapter)
+
+    fun adjustReaderFontSize(delta: Float) = readerCoordinator.adjustFontSize(delta)
+
+    fun onPosition(index: Int) = readerCoordinator.onPosition(index)
+
+    fun closeReader() {
+        stopReaderNarration()
+        readerCoordinator.closeReader()
+    }
+
+    fun stepChapter(delta: Int) = readerCoordinator.stepChapter(delta)
+
+    // -------------------------------------------------------------- каталог
+
+    fun openCatalog(source: Source, mode: CatalogMode = CatalogMode.POPULAR) =
+        catalogCoordinator.openCatalog(source, mode)
+
+    fun loadCatalog(source: Source, mode: CatalogMode, query: String, page: Int = 0) =
+        catalogCoordinator.loadCatalog(source, mode, query, page)
+
+    fun openGlobalSearch() = catalogCoordinator.openGlobalSearch()
+
+    fun searchEverywhere(
+        query: String,
+        kindFilter: ContentKind? = null,
+        formatFilter: MangaFormat? = null,
+        append: Boolean = false,
+    ) = catalogCoordinator.searchEverywhere(query, kindFilter, formatFilter, append)
+
+    fun loadMoreGlobalSources(sourceIds: Set<String>) = catalogCoordinator.loadMoreGlobalSources(sourceIds)
+
+    fun clearGlobalSearch() = catalogCoordinator.clearGlobalSearch()
+
+    fun browseEverywhere(
+        kindFilter: ContentKind? = null,
+        formatFilter: MangaFormat? = null,
+        append: Boolean = false,
+    ) = catalogCoordinator.browseEverywhere(kindFilter, formatFilter, append)
+
+    internal suspend fun fetchSourcePages(
+        source: Source,
+        query: String?,
+        firstPage: Int,
+        kindFilter: ContentKind?,
+        formatFilter: MangaFormat?,
+        pendingItems: List<Manga> = emptyList(),
+        allowFetch: Boolean = true,
+        maxResults: Int = 100,
+        maxPages: Int = 4,
+    ): SearchOutcome = catalogCoordinator.fetchSourcePages(
+        source, query, firstPage, kindFilter, formatFilter, pendingItems, allowFetch, maxResults, maxPages,
+    )
+
+    fun sourceName(sourceId: String): String = catalogCoordinator.sourceName(sourceId)
+
+    fun chapterSourceLabel(chapter: Chapter, manga: Manga): String? =
+        catalogCoordinator.chapterSourceLabel(chapter, manga)
+
+    fun saveCustomSource(config: CustomApiConfig) = sourceManagementCoordinator.saveCustomSource(config)
+
+    fun deleteCustomSource(id: String) = sourceManagementCoordinator.deleteCustomSource(id)
+
+    fun setCustomSourceEnabled(id: String, enabled: Boolean) =
+        sourceManagementCoordinator.setCustomSourceEnabled(id, enabled)
+
+    fun testCustomApi(config: CustomApiConfig) = sourceManagementCoordinator.testCustomApi(config)
+
+    // -------------------------------------------------------- Mihon extensions
+
+    fun checkSuwayomi(retryOnFailure: Boolean = false) =
+        serviceDiagnostics.checkSuwayomi(retryOnFailure)
+
+    fun checkComX(retryOnFailure: Boolean = false) =
+        serviceDiagnostics.checkComX(retryOnFailure)
+
+    fun checkRemanga() = serviceDiagnostics.checkRemanga()
+
+    fun addKeiyoushiRepository() = sourceManagementCoordinator.addKeiyoushiRepository()
+
+    fun refreshSuwayomiSources() = sourceManagementCoordinator.refreshSuwayomiSources()
+
+    fun setSuwayomiExtension(pkgName: String, action: String) =
+        sourceManagementCoordinator.setSuwayomiExtension(pkgName, action)
+
+    fun setSuwayomiSourceEnabled(id: String, enabled: Boolean) =
+        sourceManagementCoordinator.setSuwayomiSourceEnabled(id, enabled)
+
+    fun openSuwayomiManager() {
+        openSite(repo.settings.suwayomiUrl, "Менеджер расширений Suwayomi")
+    }
+
+    // --------------------------------------------------------------- Spotify
+
+    fun openSpotifySearch(moodTitle: String? = musicLabel.value) {
+        val moodQuery = when (moodTitle?.lowercase()) {
+            "спокойствие", "calm" -> "peaceful ambient piano instrumental"
+            "рассвет", "dawn" -> "hopeful cinematic orchestral instrumental"
+            "тайна", "mystery" -> "mysterious dark ambient soundtrack instrumental"
+            "напряжение", "tension" -> "suspense tension cinematic instrumental"
+            "погоня", "chase" -> "fast action orchestral soundtrack instrumental"
+            "печаль", "sorrow" -> "sad emotional piano soundtrack instrumental"
+            else -> "fantasy reading soundtrack instrumental"
+        }
+        val title = reader.value?.manga?.title.orEmpty()
+        val query = if (title.isBlank()) moodQuery else "$moodQuery $title"
+        val encoded = java.net.URLEncoder.encode(query, Charsets.UTF_8)
+        openSite("https://open.spotify.com/search/$encoded", "Поиск музыки в Spotify")
+    }
+
+    // ------------------------------------------------------------- интернет
+
+    /** Открывает сайт источника/тайтла в системном браузере. */
+    fun openSite(url: String?, title: String = "Сайт источника") {
+        if (url.isNullOrBlank()) {
+            notify("У этого источника нет сайта")
+            return
+        }
+        runCatching {
+            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                Desktop.getDesktop().browse(URI(url))
+            } else {
+                error("системный браузер недоступен")
+            }
+        }.onSuccess {
+            notify("Открыл $title в браузере")
+        }.onFailure {
+            notify("Не удалось открыть сайт: ${it.message}")
+        }
+    }
+
+    fun openSourceSite(source: Source) = openSite(source.siteUrl, source.name)
+
+    fun openMangaSite(manga: Manga) {
+        val source = sourceById(manga.sourceId)
+        openSite(source?.mangaUrl(manga) ?: source?.siteUrl, manga.title)
+    }
+
+    /** Повторно проверяет все локальные службы, которые включены в настройках. */
+    fun checkAllServices() = serviceDiagnostics.checkAllServices()
+
+    fun checkNetwork() = serviceDiagnostics.checkNetwork()
+
+    fun checkAi(retryOnFailure: Boolean = false) = serviceDiagnostics.checkAi(retryOnFailure)
+    fun installVisionModel() = serviceDiagnostics.installVisionModel()
+
+    private fun sourceById(id: String): Source? = Sources.byId(
+        id,
+        repo.settings.customSources,
+        repo.settings.suwayomiUrl,
+        repo.settings.suwayomiSources,
+        repo.settings.senkuroBearerToken,
+    )
+
+    private fun sourceError(t: Throwable): String {
+        var cause = t
+        while (cause.cause != null && cause.cause !== cause && cause !is SourceUnavailable) cause = cause.cause!!
+        val detail = when (cause) {
+            is SourceUnavailable -> cause.message ?: "Источник недоступен"
+            is dev.akkord.data.HttpStatusException -> when (cause.status) {
+                403 -> "Сайт запретил доступ (HTTP 403). Проверь VPN, региональную блокировку или защиту сайта."
+                404 -> "Страница или API-адрес не найден (HTTP 404)."
+                429 -> "Источник ограничил частоту запросов (HTTP 429). Повтори поиск позже."
+                in 500..599 -> "Сервер источника временно недоступен (HTTP ${cause.status})."
+                else -> "HTTP ${cause.status}: ${cause.responseSnippet}"
+            }
+            is java.net.UnknownHostException -> "Не удалось найти сервер через DNS (${cause.message.orEmpty()})"
+            is java.net.http.HttpTimeoutException, is java.net.SocketTimeoutException -> "Превышено время ожидания ответа"
+            is java.net.ConnectException -> "Не удалось подключиться к серверу: ${cause.message.orEmpty()}"
+            else -> cause.message?.takeIf { it.isNotBlank() } ?: cause::class.simpleName ?: "Неизвестная ошибка"
+        }
+        return detail.replace(Regex("\\s+"), " ").take(240)
+    }
+
+    private fun friendly(t: Throwable): String = when (t) {
+        is SourceUnavailable -> t.message ?: "Источник недоступен"
+        else -> t.message?.takeIf { it.isNotBlank() } ?: t::class.simpleName ?: "Неизвестная ошибка"
+    }
+
+    // ------------------------------------------------------------- настройки
+
+    fun setSettings(value: Settings) {
+        val previous = repo.settings
+        repo.applySettings(value)
+        val aiConfigurationChanged = previous.aiEndpoint != value.aiEndpoint || previous.aiModel != value.aiModel
+        if (value.aiEnabled && (!previous.aiEnabled || aiConfigurationChanged) && value.musicLibraryRoot.isNotBlank()) {
+            rescanMusicLibrary(silent = true)
+        }
+    }
+
+    fun pickLibraryFolder() {
+        val chooser = JFileChooser(File(repo.settings.libraryRoot.ifBlank { Media.root.toString() }))
+        chooser.fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
+        chooser.dialogTitle = "Папка локальной библиотеки"
+        if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
+            val dir = chooser.selectedFile.absolutePath
+            repo.applySettings(repo.settings.copy(libraryRoot = dir))
+            notify("Локальная библиотека: $dir")
+            loadCatalog(Sources.local, CatalogMode.POPULAR, "")
+        }
+    }
+
+    fun openLibraryFolder() {
+        runCatching {
+            val dir = Sources.local.ensureRoot()
+            Desktop.getDesktop().open(dir.toFile())
+        }.onFailure { notify("Не удалось открыть папку: ${it.message}") }
+    }
+
+    fun exportBackup() {
+        val chooser = JFileChooser()
+        chooser.selectedFile = File("akkord-backup.json")
+        chooser.dialogTitle = "Сохранить бэкап"
+        if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
+            runCatching { repo.exportBackupTo(chooser.selectedFile.toPath()) }
+                .onSuccess { notify("Бэкап сохранён: ${chooser.selectedFile.name}") }
+                .onFailure { notify("Не сохранилось: ${it.message}") }
+        }
+    }
+
+    fun importBackup() {
+        val chooser = JFileChooser()
+        chooser.dialogTitle = "Открыть бэкап (Akkord или Mihon JSON)"
+        if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
+            runCatching { repo.importBackupFile(chooser.selectedFile.toPath()) }
+                .onSuccess { notify(it) }
+                .onFailure { notify("Импорт не удался: ${it.message}") }
+        }
+    }
+
+    init {
+        scoreEngine.setCrossfadeMs(repo.settings.musicCrossfadeMs)
+        scope.launch {
+            repo.storageWarning.collect { warning ->
+                if (!warning.isNullOrBlank()) {
+                    notify(warning)
+                    repo.acknowledgeStorageWarning()
+                }
+            }
+        }
+
+        // Первый запуск: подхватываем уже готовую локальную папку (один раз).
+        if (autoImportLocal && repo.mangas().isEmpty() && !repo.settings.autoScanDone) {
+            importLocal()
+        }
+        if (autoConnectServices) {
+            // По умолчанию создаём папку .akkord/music: туда можно положить mp3/wav/ogg/aiff.
+            // Уже выбранную пользователем папку никогда не заменяем.
+            if (repo.settings.musicLibraryRoot.isBlank()) {
+                val defaultMusicRoot = Media.root.resolve("music")
+                runCatching { Files.createDirectories(defaultMusicRoot) }
+                repo.applySettings(repo.settings.copy(musicLibraryRoot = defaultMusicRoot.toString()))
+            }
+
+            // Сервисы иногда стартуют одновременно с Akkord. Повторная проверка
+            // закрывает короткую гонку запуска, не блокируя окно приложения.
+            // Проверяем Ollama даже при выключенном использовании ИИ: статус и
+            // список моделей будут готовы сразу после включения настройки.
+            checkAi(retryOnFailure = true)
+            if (repo.settings.onlineEnabled && repo.settings.suwayomiEnabled) {
+                checkSuwayomi(retryOnFailure = true)
+            }
+            if (repo.settings.onlineEnabled && repo.settings.useComX) {
+                checkComX(retryOnFailure = true)
+            }
+            rescanMusicLibrary(silent = true)
+
+            // Фоновая проверка новых глав. Не запускается в тестах
+            // (autoImportLocal=false), чтобы не ходить в сеть.
+            if (repo.settings.trackingEnabled) {
+                scope.launch {
+                    delay(25_000)
+                    while (true) {
+                        if (repo.mangas().any { it.tracked }) refreshTracked(force = false)
+                        val hours = repo.settings.trackingIntervalHours.coerceAtLeast(1)
+                        delay(hours * 3_600_000L)
+                    }
+                }
+            }
+        }
+    }
+}

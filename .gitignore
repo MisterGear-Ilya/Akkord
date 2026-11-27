@@ -1,0 +1,19 @@
+.gradle/
+.kotlin/
+build/
+out/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Локальные данные и секреты
+db.json
+db.json.bak
+local.properties
+*.log
+media/
+offline/
+
+# Сгенерированные архивы
+*.zip
