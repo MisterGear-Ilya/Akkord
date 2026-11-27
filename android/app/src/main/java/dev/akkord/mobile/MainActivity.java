@@ -1,0 +1,284 @@
+package dev.akkord.mobile;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+/**
+ * Akkord Mobile — тонкая WebView-оболочка вокруг сервера Akkord.
+ * Пользователь один раз вводит адрес компьютера, дальше приложение открывает
+ * мобильную библиотеку и сохраняет сервер в настройках.
+ */
+public class MainActivity extends Activity {
+    private static final String PREFS = "akkord";
+    private static final String KEY = "server_url";
+    private static final int INK = Color.rgb(10, 9, 18);
+    private static final int SURFACE = Color.rgb(20, 17, 31);
+    private static final int BORDER = Color.rgb(51, 43, 70);
+    private static final int TEXT = Color.rgb(246, 238, 248);
+    private static final int DIM = Color.rgb(169, 155, 181);
+    private static final int ACCENT = Color.rgb(255, 143, 190);
+    private static final int ACCENT2 = Color.rgb(114, 214, 208);
+
+    private SharedPreferences prefs;
+    private WebView web;
+    private LinearLayout setup;
+    private EditText input;
+    private TextView status;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().setStatusBarColor(INK);
+        getWindow().setNavigationBarColor(INK);
+        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        buildUi();
+        String saved = prefs.getString(KEY, "");
+        if (saved == null || saved.trim().isEmpty()) {
+            showSetup(null);
+        } else {
+            input.setText(saved);
+            load(saved);
+        }
+    }
+
+    private void buildUi() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(INK);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(16), dp(10), dp(10), dp(10));
+        header.setBackgroundColor(SURFACE);
+
+        TextView title = new TextView(this);
+        title.setText("Akkord");
+        title.setTextColor(TEXT);
+        title.setTextSize(18);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        header.addView(title);
+
+        Button server = new Button(this);
+        server.setText("Сервер");
+        server.setAllCaps(false);
+        server.setTextColor(ACCENT);
+        server.setTextSize(13);
+        server.setBackgroundColor(Color.TRANSPARENT);
+        server.setOnClickListener(v -> showSetup(null));
+        header.addView(server);
+
+        root.addView(header);
+
+        FrameLayout content = new FrameLayout(this);
+        content.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        web = new WebView(this);
+        web.setBackgroundColor(INK);
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setLoadWithOverviewMode(true);
+        settings.setUseWideViewPort(true);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        web.setWebChromeClient(new WebChromeClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (status != null) status.setText("Подключено: " + url);
+            }
+
+            @Override
+            public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
+                Toast.makeText(MainActivity.this,
+                        "Сервер не ответил. Проверь адрес и Wi-Fi.", Toast.LENGTH_LONG).show();
+                showSetup("Не удалось открыть " + failingUrl);
+            }
+        });
+        content.addView(web, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        setup = buildSetup();
+        content.addView(setup, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        root.addView(content);
+        setContentView(root);
+    }
+
+    private LinearLayout buildSetup() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackgroundColor(INK);
+        panel.setPadding(dp(22), dp(24), dp(22), dp(24));
+        panel.setVisibility(View.GONE);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+
+        TextView mark = new TextView(this);
+        mark.setText("AKKORD MOBILE");
+        mark.setTextColor(ACCENT);
+        mark.setTextSize(11);
+        mark.setLetterSpacing(0.12f);
+        box.addView(mark);
+
+        TextView h = new TextView(this);
+        h.setText("Библиотека с компьютера");
+        h.setTextColor(TEXT);
+        h.setTextSize(26);
+        h.setTypeface(Typeface.DEFAULT_BOLD);
+        h.setPadding(0, dp(4), 0, dp(8));
+        box.addView(h);
+
+        TextView sub = new TextView(this);
+        sub.setText("Запусти на компьютере START_AKKORD_SERVER.bat и введи адрес из консоли. Телефон и компьютер должны быть в одной Wi-Fi сети.");
+        sub.setTextColor(DIM);
+        sub.setTextSize(14);
+        sub.setLineSpacing(dp(3), 1f);
+        box.addView(sub);
+
+        input = new EditText(this);
+        input.setHint("http://192.168.1.42:8787/mobile");
+        input.setHintTextColor(Color.rgb(110, 99, 125));
+        input.setTextColor(TEXT);
+        input.setTextSize(15);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        input.setBackgroundTintList(ColorStateList.valueOf(ACCENT));
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        inputParams.topMargin = dp(18);
+        box.addView(input, inputParams);
+
+        Button open = new Button(this);
+        open.setText("Открыть библиотеку");
+        open.setAllCaps(false);
+        open.setTextColor(Color.rgb(22, 15, 27));
+        open.setTextSize(15);
+        open.setTypeface(Typeface.DEFAULT_BOLD);
+        open.setBackgroundTintList(ColorStateList.valueOf(ACCENT));
+        LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(50));
+        openParams.topMargin = dp(12);
+        box.addView(open, openParams);
+        open.setOnClickListener(v -> openFromInput());
+
+        Button help = new Button(this);
+        help.setText("Как подключить");
+        help.setAllCaps(false);
+        help.setTextColor(ACCENT2);
+        help.setBackgroundColor(Color.TRANSPARENT);
+        help.setOnClickListener(v -> showHelp());
+        box.addView(help);
+
+        status = new TextView(this);
+        status.setTextColor(DIM);
+        status.setTextSize(12);
+        status.setPadding(0, dp(10), 0, 0);
+        box.addView(status);
+
+        TextView tip = new TextView(this);
+        tip.setText("Совет: в Chrome нажми ⋮ → «Добавить на главный экран», чтобы Akkord открывался как приложение.");
+        tip.setTextColor(DIM);
+        tip.setTextSize(12);
+        tip.setPadding(0, dp(18), 0, 0);
+        box.addView(tip);
+
+        scroll.addView(box);
+        panel.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        return panel;
+    }
+
+    private void openFromInput() {
+        String url = normalize(input.getText().toString());
+        if (url.isEmpty()) {
+            status.setText("Введи адрес сервера");
+            input.requestFocus();
+            return;
+        }
+        prefs.edit().putString(KEY, url).apply();
+        input.setText(url);
+        load(url);
+    }
+
+    private String normalize(String raw) {
+        String value = raw == null ? "" : raw.trim();
+        if (value.isEmpty()) return "";
+        if (!value.startsWith("http://") && !value.startsWith("https://")) {
+            value = "http://" + value;
+        }
+        while (value.endsWith("/")) value = value.substring(0, value.length() - 1);
+        if (!value.endsWith("/mobile")) value = value + "/mobile";
+        return value;
+    }
+
+    private void load(String url) {
+        setup.setVisibility(View.GONE);
+        web.setVisibility(View.VISIBLE);
+        if (status != null) status.setText("Открываю " + url + "…");
+        web.loadUrl(url);
+    }
+
+    private void showSetup(String message) {
+        setup.setVisibility(View.VISIBLE);
+        web.setVisibility(View.GONE);
+        if (status != null) {
+            status.setText(message == null ? "Введи адрес сервера Akkord." : message);
+        }
+        String saved = prefs.getString(KEY, "");
+        if (input != null && (input.getText().toString().isEmpty()) && saved != null) {
+            input.setText(saved);
+        }
+    }
+
+    private void showHelp() {
+        new AlertDialog.Builder(this)
+                .setTitle("Подключение")
+                .setMessage("1. На компьютере запусти START_AKKORD_SERVER.bat.\n\n" +
+                        "2. В консоли будет ссылка вида http://192.168.1.42:8787/mobile.\n\n" +
+                        "3. Введи её здесь. Телефон и компьютер — в одной Wi-Fi сети.\n\n" +
+                        "4. Если не открывается, разреши Python/AkkordServer в брандмауэре Windows.")
+                .setPositiveButton("Понятно", null)
+                .show();
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web != null && web.getVisibility() == View.VISIBLE && web.canGoBack()) {
+            web.goBack();
+        } else if (setup != null && setup.getVisibility() == View.VISIBLE) {
+            super.onBackPressed();
+        } else {
+            showSetup(null);
+        }
+    }
+}

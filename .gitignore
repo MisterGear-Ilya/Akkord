@@ -2,6 +2,7 @@
 .kotlin/
 build/
 dist/
+release/
 *.spec
 out/
 .idea/

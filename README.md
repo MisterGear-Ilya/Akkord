@@ -16,7 +16,7 @@
 - **Ручной и автоматический жанр музыки** — новый трек получает жанр по тегам, названию и BPM; жанр можно исправить вручную.
 - **Сервер** — `/mobile`, `/api/library`, `/api/chapter` и партитура в одном процессе.
 
-Для телефона: `START_AKKORD_SERVER.bat`, затем `http://<IP-компьютера>:8787/mobile`. Подробно — [MOBILE_RU.md](MOBILE_RU.md).
+Для телефона: **APK** `release/AkkordMobile-5.1.apk` или `http://<IP-компьютера>:8787/mobile`. Подробно — [MOBILE_RU.md](MOBILE_RU.md) и [ANDROID_APK_RU.md](ANDROID_APK_RU.md).
 
 - Полный список 5.1: [UPDATE_5.1_RU.md](UPDATE_5.1_RU.md)
 - Полный список 5.0: [UPDATE_5.0_RU.md](UPDATE_5.0_RU.md)
