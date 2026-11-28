@@ -14,6 +14,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
@@ -167,10 +169,12 @@ public class MainActivity extends Activity {
             }
 
             @Override
-            public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
-                Toast.makeText(MainActivity.this,
-                        "Сервер не ответил. Проверь адрес и Wi-Fi.", Toast.LENGTH_LONG).show();
-                showSetup("Не удалось открыть " + failingUrl);
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame()) {
+                    Toast.makeText(MainActivity.this,
+                            "Сервер не ответил. Проверь адрес и Wi-Fi.", Toast.LENGTH_LONG).show();
+                    showSetup("Не удалось открыть " + request.getUrl());
+                }
             }
         });
         content.addView(web, new FrameLayout.LayoutParams(
