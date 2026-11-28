@@ -366,6 +366,10 @@ public class MainActivity extends Activity {
         setup.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE);
         if (localPort <= 0) {
+            if (base == null || base.isEmpty()) {
+                showSetup("Не удалось открыть встроенную оболочку. Перезапусти приложение.");
+                return;
+            }
             web.loadUrl(base + (base.contains("?") ? "&" : "?") + "v=54");
             return;
         }
