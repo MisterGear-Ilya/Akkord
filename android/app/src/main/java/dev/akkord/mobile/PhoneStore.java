@@ -148,6 +148,10 @@ final class PhoneStore {
         }
     }
 
+    private static double safeNumber(double value) {
+        return Double.isNaN(value) || Double.isInfinite(value) ? -1 : value;
+    }
+
     private void save() {
         try {
             JSONArray items = new JSONArray();
@@ -169,8 +173,8 @@ final class PhoneStore {
                     row.put("id", chapter.id);
                     row.put("name", chapter.name);
                     row.put("url", chapter.url);
-                    row.put("number", chapter.number);
-                    row.put("volume", chapter.volume);
+                    row.put("number", safeNumber(chapter.number));
+                    row.put("volume", safeNumber(chapter.volume));
                     row.put("pageCount", chapter.pageCount);
                     row.put("downloaded", chapter.downloaded);
                     row.put("downloadedAt", chapter.downloadedAt);

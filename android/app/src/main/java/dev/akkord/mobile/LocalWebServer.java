@@ -58,6 +58,7 @@ final class LocalWebServer {
     private ServerSocket server;
     private Thread thread;
     private int port = -1;
+    private final ExecutorService connections = Executors.newFixedThreadPool(8);
 
     LocalWebServer(Context context) {
         this.context = context;
@@ -95,8 +96,14 @@ final class LocalWebServer {
 
     private void loop() {
         while (server != null && !server.isClosed()) {
-            try (Socket client = server.accept()) {
-                handle(client);
+            try {
+                Socket client = server.accept();
+                connections.submit(() -> {
+                    try (Socket socket = client) {
+                        handle(socket);
+                    } catch (Exception ignored) {
+                    }
+                });
             } catch (Exception ignored) {
             }
         }
@@ -821,6 +828,7 @@ final class LocalWebServer {
         server = null;
         if (thread != null) thread.interrupt();
         thread = null;
+        connections.shutdownNow();
     }
 
     private static final class RemoteTitle {
