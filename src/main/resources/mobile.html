@@ -433,7 +433,7 @@ async function loadSources(){
   $('sources').innerHTML = '<h2 class="section-title">Источники</h2><div class="status" id="src-status">Загружаю источники…</div>';
   try{
     const data = await api('/api/sources');
-    state.sources = data.items || [];
+    state.sources = (data.items || []).map(s => ({...s, enabled: s.enabled !== false}));
     if(!state.sources.length){
       $('src-status').textContent = 'Источники не найдены.';
       return;

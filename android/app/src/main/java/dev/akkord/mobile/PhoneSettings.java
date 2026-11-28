@@ -33,7 +33,7 @@ final class PhoneSettings {
 
     String aiServer() {
         String value = prefs.getString(AI_SERVER, "");
-        return value == null ? "" : value.trim().replaceAll("/+$", "").replaceFirst("/mobile$", "");
+        return value == null ? "" : value.trim().replaceAll("/+$", "").replaceFirst("/mobile(\\?.*)?$", "");
     }
 
     void setAiServer(String value) {
@@ -41,7 +41,7 @@ final class PhoneSettings {
         if (!clean.isEmpty() && !clean.startsWith("http://") && !clean.startsWith("https://")) {
             clean = "http://" + clean;
         }
-        clean = clean.replaceFirst("/mobile$", "");
+        clean = clean.replaceFirst("/mobile(\\?.*)?$", "");
         prefs.edit().putString(AI_SERVER, clean).apply();
     }
 }
