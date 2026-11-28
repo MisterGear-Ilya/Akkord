@@ -36,8 +36,12 @@ class EmbeddedPhoneServerTest {
             )
             val page = get("http://127.0.0.1:8787/mobile")
             val library = get("http://127.0.0.1:8787/api/library")
+            val sources = get("http://127.0.0.1:8787/api/sources")
             assertTrue(page.contains("Akkord"), "mobile page should load from embedded server")
+            assertTrue(page.contains("Источники"), "mobile page should expose sources tab")
+            assertTrue(page.contains("Офлайн"), "mobile page should expose offline shelf")
             assertTrue(library.contains("Встроенная книга"), "library should be visible on phone")
+            assertTrue(sources.contains("\"items\""), "sources should be visible on phone")
         } finally {
             vm.close()
         }

@@ -27,6 +27,10 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
@@ -55,6 +59,8 @@ public class MainActivity extends Activity {
     private EditText input;
     private TextView status;
     private boolean discovering = false;
+    private LocalWebServer localServer;
+    private int localPort = -1;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -62,6 +68,8 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(INK);
         getWindow().setNavigationBarColor(INK);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        localServer = new LocalWebServer(getApplicationContext());
+        localPort = localServer.start();
         buildUi();
         String saved = prefs.getString(KEY, "");
         if (saved == null || saved.trim().isEmpty()) {
@@ -233,7 +241,7 @@ public class MainActivity extends Activity {
         box.addView(h);
 
         TextView sub = new TextView(this);
-        sub.setText("Запусти на компьютере START_AKKORD_SERVER.bat и введи адрес из консоли. Телефон и компьютер должны быть в одной Wi-Fi сети.");
+        sub.setText("Запусти Akkord на компьютере и включи сервер для телефона. Телефон и компьютер должны быть в одной Wi-Fi сети. Уже скачанные главы читаются офлайн.");
         sub.setTextColor(DIM);
         sub.setTextSize(14);
         sub.setLineSpacing(dp(3), 1f);
@@ -272,6 +280,14 @@ public class MainActivity extends Activity {
         discover.setBackgroundColor(Color.TRANSPARENT);
         discover.setOnClickListener(v -> discoverServer());
         box.addView(discover);
+
+        Button offline = new Button(this);
+        offline.setText("Офлайн-полка");
+        offline.setAllCaps(false);
+        offline.setTextColor(ACCENT);
+        offline.setBackgroundColor(Color.TRANSPARENT);
+        offline.setOnClickListener(v -> loadShell(""));
+        box.addView(offline);
 
         Button help = new Button(this);
         help.setText("Как подключить");
@@ -326,9 +342,70 @@ public class MainActivity extends Activity {
     private void load(String url) {
         setup.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE);
-        if (status != null) status.setText("Открываю " + url + "…");
-        String versioned = url + (url.contains("?") ? "&" : "?") + "v=52";
-        web.loadUrl(versioned);
+        if (status != null) status.setText("Проверяю сервер…");
+        final String base = baseOf(url);
+        new Thread(() -> {
+            boolean embedded = checkEmbeddedServer(base);
+            runOnUiThread(() -> {
+                prefs.edit().putString(KEY, url).apply();
+                if (status != null) {
+                    status.setText(embedded ? "Сервер найден: " + base : "Сервер не отвечает — открываю офлайн-полку");
+                }
+                if (!embedded) {
+                    Toast.makeText(MainActivity.this,
+                            "Сервер не отвечает. Скачанные главы доступны в разделе «Офлайн».",
+                            Toast.LENGTH_LONG).show();
+                }
+                loadShell(base);
+            });
+        }).start();
+    }
+
+    /** Оболочка всегда открывается с локального адреса, поэтому офлайн-полка не зависит от сервера. */
+    private void loadShell(String base) {
+        setup.setVisibility(View.GONE);
+        web.setVisibility(View.VISIBLE);
+        if (localPort <= 0) {
+            web.loadUrl(base + (base.contains("?") ? "&" : "?") + "v=54");
+            return;
+        }
+        String shell = "http://127.0.0.1:" + localPort + "/mobile.html";
+        if (base != null && !base.isEmpty()) {
+            try {
+                shell += "?server=" + java.net.URLEncoder.encode(base, "UTF-8");
+            } catch (Exception ignored) {
+            }
+        }
+        web.loadUrl(shell);
+    }
+
+    private String baseOf(String url) {
+        String base = url == null ? "" : url.trim();
+        int mobileIndex = base.indexOf("/mobile");
+        if (mobileIndex >= 0) base = base.substring(0, mobileIndex);
+        int queryIndex = base.indexOf('?');
+        if (queryIndex >= 0) base = base.substring(0, queryIndex);
+        while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+        return base;
+    }
+
+    private boolean checkEmbeddedServer(String base) {
+        if (base == null || base.isEmpty()) return false;
+        try {
+            HttpURLConnection connection = (HttpURLConnection) new URL(base + "/health").openConnection();
+            connection.setConnectTimeout(3500);
+            connection.setReadTimeout(3500);
+            connection.setRequestMethod("GET");
+            if (connection.getResponseCode() != 200) return false;
+            StringBuilder body = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream()))) {
+                String line;
+                while ((line = reader.readLine()) != null) body.append(line);
+            }
+            return body.toString().contains("\"embedded\":true");
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private void showSetup(String message) {
@@ -380,10 +457,11 @@ public class MainActivity extends Activity {
     private void showHelp() {
         new AlertDialog.Builder(this)
                 .setTitle("Подключение")
-                .setMessage("1. На компьютере запусти START_AKKORD_SERVER.bat.\n\n" +
-                        "2. В консоли будет ссылка вида http://192.168.1.42:8787/mobile.\n\n" +
-                        "3. Введи её здесь. Телефон и компьютер — в одной Wi-Fi сети.\n\n" +
-                        "4. Если не открывается, разреши Python/AkkordServer в брандмауэре Windows.")
+                .setMessage("1. Открой Akkord на компьютере.\n\n" +
+                        "2. Настройки → Данные → Телефон. Там будет адрес сервера.\n\n" +
+                        "3. Введи адрес здесь или нажми «Найти сервер в Wi-Fi».\n\n" +
+                        "4. Телефон и компьютер — в одной Wi-Fi сети.\n\n" +
+                        "Скачанные главы остаются на телефоне и открываются без компьютера в разделе «Офлайн».")
                 .setPositiveButton("Понятно", null)
                 .show();
     }
@@ -394,12 +472,31 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web != null && web.getVisibility() == View.VISIBLE && web.canGoBack()) {
-            web.goBack();
-        } else if (setup != null && setup.getVisibility() == View.VISIBLE) {
+        if (web != null && web.getVisibility() == View.VISIBLE) {
+            web.evaluateJavascript(
+                    "(function(){try{return !!(window.akkordBack&&window.akkordBack())}catch(e){return false}})()",
+                    value -> {
+                        if (!"true".equals(value)) {
+                            if (setup != null && setup.getVisibility() == View.VISIBLE) {
+                                finish();
+                            } else {
+                                showSetup(null);
+                            }
+                        }
+                    });
+            return;
+        }
+        if (setup != null && setup.getVisibility() == View.VISIBLE) {
             super.onBackPressed();
         } else {
             showSetup(null);
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (localServer != null) localServer.stop();
+        if (web != null) web.destroy();
+        super.onDestroy();
     }
 }

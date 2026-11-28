@@ -90,15 +90,24 @@ class MobileServer(
                 path == "/mobile/icon.svg" -> sendResource(exchange, "mobile-icon.svg", "image/svg+xml")
                 path == "/health" -> sendJson(exchange, 200, buildJsonObject {
                     put("ok", true)
+                    put("embedded", true)
+                    put("version", "5.2")
                     put("mobile", status.value)
                 })
                 path == "/api/library" -> sendJson(exchange, 200, buildJsonObject {
                     put("items", libraryItems())
                 })
                 path == "/api/search" -> sendJson(exchange, 200, buildJsonObject {
-                    put("items", search(query["q"].orEmpty()))
+                    put("items", search(query["q"].orEmpty(), query["source"].orEmpty()))
+                })
+                path == "/api/sources" -> sendJson(exchange, 200, buildJsonObject {
+                    put("items", sourcesJson())
+                })
+                path == "/api/browse" -> sendJson(exchange, 200, buildJsonObject {
+                    put("items", browse(query["source"].orEmpty(), query["page"]?.toIntOrNull() ?: 0))
                 })
                 path == "/api/open" -> sendJson(exchange, 200, openRemote(query))
+                path == "/api/add" -> sendJson(exchange, 200, addToLibrary(query))
                 path.startsWith("/api/manga/") -> {
                     val id = decode(path.removePrefix("/api/manga/"))
                     val manga = repo.manga(id)
@@ -129,16 +138,47 @@ class MobileServer(
         }
     }
 
-    private fun search(text: String): JsonArray {
-        val query = text.trim()
-        if (query.isEmpty()) return buildJsonArray { }
+    private fun enabledSources(): List<Source> {
         val settings = repo.settings
-        val sources = Sources.all(
+        return Sources.all(
             settings.customSources,
             settings.suwayomiUrl,
             settings.suwayomiSources,
             settings.senkuroBearerToken,
         ).filter { settings.sourceEnabled(it.id) }
+    }
+
+    private fun sourcesJson(): JsonArray = buildJsonArray {
+        enabledSources().forEach { source ->
+            add(buildJsonObject {
+                put("id", source.id)
+                put("name", source.name)
+                put("lang", source.lang)
+                put("description", source.description)
+                put("online", source.online)
+                put("kinds", buildJsonArray {
+                    source.kinds.forEach { kind -> add(kind.name) }
+                })
+            })
+        }
+    }
+
+    private fun browse(sourceId: String, page: Int): JsonArray {
+        val source = sourceById(sourceId) ?: return buildJsonArray { }
+        val found = runCatching {
+            runBlocking { withTimeout(15_000) { source.popular(page).take(60) } }
+        }.getOrDefault(emptyList())
+        return buildJsonArray {
+            found.forEach { manga ->
+                add(mangaJson(manga, manga.coverUrl.orEmpty(), 0, searchable = true))
+            }
+        }
+    }
+
+    private fun search(text: String, onlySource: String = ""): JsonArray {
+        val query = text.trim()
+        if (query.isEmpty()) return buildJsonArray { }
+        val sources = enabledSources().filter { onlySource.isBlank() || it.id == onlySource }
         val found = runBlocking {
             coroutineScope {
                 sources.map { source ->
@@ -160,20 +200,33 @@ class MobileServer(
     private fun openRemote(query: Map<String, String>): JsonElement {
         val source = sourceById(query["source"].orEmpty())
             ?: return error("Источник не подключён")
-        val manga = Manga(
-            id = query["id"].orEmpty(),
-            sourceId = source.id,
-            url = query["url"].orEmpty(),
-            title = query["title"].orEmpty().ifBlank { "Без названия" },
-            kind = runCatching { ContentKind.valueOf(query["kind"].orEmpty()) }.getOrDefault(ContentKind.MANGA),
-            format = runCatching { MangaFormat.valueOf(query["format"].orEmpty()) }.getOrDefault(MangaFormat.UNKNOWN),
-            coverUrl = query["cover"]?.takeIf { it.isNotBlank() },
-        )
+        val manga = mangaFromQuery(query, source)
         val chapters = runCatching { runBlocking { source.chapters(manga) } }
             .getOrElse { return error(it.message ?: "Не удалось получить главы") }
         chapters.forEach { chapter -> sessions[chapter.id] = Session(manga, chapter) }
         return mangaDetails(manga, chapters)
     }
+
+    private fun addToLibrary(query: Map<String, String>): JsonElement {
+        val source = sourceById(query["source"].orEmpty())
+            ?: return error("Источник не подключён")
+        val manga = mangaFromQuery(query, source)
+        val chapters = runCatching { runBlocking { source.chapters(manga) } }
+            .getOrElse { return error(it.message ?: "Не удалось получить главы") }
+        repo.addManga(manga, chapters)
+        chapters.forEach { chapter -> sessions[chapter.id] = Session(manga, chapter) }
+        return mangaDetails(manga, chapters)
+    }
+
+    private fun mangaFromQuery(query: Map<String, String>, source: Source): Manga = Manga(
+        id = query["id"].orEmpty(),
+        sourceId = source.id,
+        url = query["url"].orEmpty(),
+        title = query["title"].orEmpty().ifBlank { "Без названия" },
+        kind = runCatching { ContentKind.valueOf(query["kind"].orEmpty()) }.getOrDefault(ContentKind.MANGA),
+        format = runCatching { MangaFormat.valueOf(query["format"].orEmpty()) }.getOrDefault(MangaFormat.UNKNOWN),
+        coverUrl = query["cover"]?.takeIf { it.isNotBlank() },
+    )
 
     private fun mangaDetails(manga: Manga, chapters: List<Chapter>): JsonElement {
         chapters.forEach { chapter -> sessions[chapter.id] = Session(manga, chapter) }
@@ -196,8 +249,14 @@ class MobileServer(
 
     private fun chapterPayload(id: String): JsonElement {
         val payload = payloadFor(id) ?: return error("Глава не загрузилась")
+        val session = sessions[id]
+        val chapter = session?.chapter ?: repo.chapter(id)
+        val manga = session?.manga ?: chapter?.let { repo.manga(it.mangaId) }
         return buildJsonObject {
             put("chapterId", id)
+            put("name", chapter?.name.orEmpty())
+            put("mangaId", manga?.id.orEmpty())
+            put("mangaTitle", manga?.title.orEmpty())
             put("kind", payload.kind.name)
             put("pageCount", payload.images.size)
             put("blocks", buildJsonArray {
@@ -235,8 +294,13 @@ class MobileServer(
             sendJson(exchange, 404, error("page not found")); return
         }
         if (ref.startsWith("http")) {
-            exchange.responseHeaders.add("Location", ref)
-            exchange.sendResponseHeaders(302, -1)
+            val bytes = fetchRemote(ref)
+            if (bytes != null) {
+                sendBytes(exchange, bytes, mime(ref))
+            } else {
+                exchange.responseHeaders.add("Location", ref)
+                exchange.sendResponseHeaders(302, -1)
+            }
             return
         }
         val bytes = runCatching { Media.resolve(ref) }.getOrNull()
@@ -252,8 +316,13 @@ class MobileServer(
             ?: manga.coverUrl?.takeIf { it.isNotBlank() }
             ?: run { sendJson(exchange, 404, error("cover not found")); return }
         if (ref.startsWith("http")) {
-            exchange.responseHeaders.add("Location", ref)
-            exchange.sendResponseHeaders(302, -1)
+            val bytes = fetchRemote(ref)
+            if (bytes != null) {
+                sendBytes(exchange, bytes, mime(ref))
+            } else {
+                exchange.responseHeaders.add("Location", ref)
+                exchange.sendResponseHeaders(302, -1)
+            }
             return
         }
         val bytes = runCatching { Media.resolve(ref) }.getOrNull()
@@ -334,6 +403,29 @@ class MobileServer(
         "svg" -> "image/svg+xml"
         else -> "image/jpeg"
     }
+
+    /** Проксирует картинки источника, чтобы телефон не упирался в CORS и хотлинк. */
+    private fun fetchRemote(url: String): ByteArray? = runCatching {
+        val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        connection.connectTimeout = 12_000
+        connection.readTimeout = 25_000
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty(
+            "User-Agent",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/126.0 Safari/537.36",
+        )
+        connection.setRequestProperty("Accept", "image/avif,image/webp,image/*,*/*;q=0.8")
+        val referer = runCatching {
+            val parsed = java.net.URL(url)
+            "${parsed.protocol}://${parsed.host}/"
+        }.getOrDefault("")
+        if (referer.isNotEmpty()) connection.setRequestProperty("Referer", referer)
+        if (connection.responseCode !in 200..299) return null
+        val length = connection.contentLengthLong
+        if (length > 40L * 1024 * 1024) return null
+        connection.inputStream.use { it.readBytes() }
+    }.getOrNull()
 
     private fun localIp(): String {
         runCatching {

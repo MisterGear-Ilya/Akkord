@@ -38,8 +38,14 @@ class MobileServerTest {
         try {
             val page = get("http://127.0.0.1:8799/mobile")
             assertTrue(page.contains("Akkord"), "mobile page should be served")
+            assertTrue(page.contains("Источники"), "mobile page should have sources tab")
+            assertTrue(page.contains("Офлайн"), "mobile page should have offline tab")
             val library = get("http://127.0.0.1:8799/api/library")
             assertTrue(library.contains("Телефонная книга"), "library title should be visible")
+            val sources = get("http://127.0.0.1:8799/api/sources")
+            assertTrue(sources.contains("Локальная библиотека"), "sources list should be visible")
+            val browse = get("http://127.0.0.1:8799/api/browse?source=local")
+            assertTrue(browse.contains("items"), "source catalog should answer")
             assertTrue(localServer.status.value.contains("8787") || localServer.status.value.contains("8799"))
         } finally {
             localServer.stop()

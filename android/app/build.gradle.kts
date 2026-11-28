@@ -10,7 +10,7 @@ android {
         applicationId = "dev.akkord.mobile"
         minSdk = 24
         targetSdk = 35
-        versionCode = 52
+        versionCode = 53
         versionName = "5.2"
     }
 
