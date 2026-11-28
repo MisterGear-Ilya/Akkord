@@ -63,9 +63,29 @@ main{padding:14px 14px calc(30px + var(--safe-bottom))}
 .toast{position:fixed;left:50%;bottom:calc(20px + var(--safe-bottom));transform:translateX(-50%);background:#241c33;border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:10px;font-size:13px;z-index:50;opacity:0;pointer-events:none;transition:.2s}
 .toast.show{opacity:1}
 .hidden{display:none!important}
+#nav-progress{position:fixed;top:0;left:0;height:2px;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));z-index:60;transition:width .2s,opacity .3s;box-shadow:0 0 12px rgba(255,143,190,.55)}
+.cover-wrap{position:relative;width:100%;aspect-ratio:.7;overflow:hidden;background:linear-gradient(135deg,#2a1f3a,#14111f)}
+.cover-wrap .cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cover-fallback{position:absolute;inset:0;display:grid;place-items:center;font-size:30px;font-weight:800;color:rgba(255,255,255,.82);background:linear-gradient(135deg,#3b2a50,#1b1528 70%);text-shadow:0 2px 18px rgba(0,0,0,.35)}
+.cover-wrap.has-image .cover-fallback{display:none}
+.card:hover{border-color:rgba(255,143,190,.45);transform:translateY(-1px)}
+.card,.btn,.chapter{transition:transform .15s ease,border-color .15s ease,background .15s ease}
+.skeleton{border-radius:12px;height:190px;background:linear-gradient(100deg,#1a1526 30%,#261d36 50%,#1a1526 70%);background-size:220% 100%;animation:shimmer 1.4s infinite}
+@keyframes shimmer{0%{background-position:120% 0}100%{background-position:-120% 0}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+.view-enter{animation:fadeUp .22s ease both}
+.reader-body{font-family:Georgia,"Times New Roman",serif}
+.reader-nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;align-items:center;gap:8px;padding:10px 12px calc(10px + var(--safe-bottom));background:rgba(10,9,18,.92);backdrop-filter:blur(14px);border-top:1px solid var(--border)}
+.reader-nav button{flex:1;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:13px}
+.reader-nav button:disabled{opacity:.35}
+.reader-nav span{font-size:11px;color:var(--dim);white-space:nowrap}
+#read-progress{position:fixed;left:0;bottom:0;height:2px;width:0;background:var(--accent2);z-index:40;transition:width .1s}
+body.reading main{padding-bottom:0}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
+<div id="nav-progress"></div>
 <header id="top">
   <div class="brand"><div class="logo">A</div><div><h1>Akkord</h1><p>библиотека с компьютера</p></div></div>
   <div class="search" id="search-wrap"><input id="search" type="search" placeholder="Поиск по библиотеке" autocomplete="off"></div>
@@ -76,6 +96,7 @@ main{padding:14px 14px calc(30px + var(--safe-bottom))}
   <section id="reader" class="hidden"></section>
 </main>
 <div class="toast" id="toast"></div>
+<div id="read-progress"></div>
 <script>
 const $ = (id) => document.getElementById(id);
 const state = { items: [], library: [], manga: null, chapters: [], chapter: null, fontSize: 19 };
@@ -90,18 +111,27 @@ async function api(url){
 function show(which){
   for(const id of ['library','detail','reader']) $(id).classList.toggle('hidden', id!==which);
   $('search-wrap').classList.toggle('hidden', which!=='library');
+  document.body.classList.toggle('reading', which==='reader');
+  const root=$(which);
+  if(root){ root.classList.remove('view-enter'); void root.offsetWidth; root.classList.add('view-enter'); }
 }
 function renderLibrary(items, searchMode=false){
   state.items = items;
   $('lib-status').textContent = searchMode
     ? (items.length ? `Найдено на сервере: ${items.length}` : 'Ничего не найдено')
     : (items.length ? `Тайтлов: ${items.length}` : 'Библиотека пуста');
-  $('grid').innerHTML = items.map((m, index) => `
+  $('grid').innerHTML = items.map((m, index) => {
+    const initial = (m.title||'A').trim().charAt(0).toUpperCase();
+    return `
     <article class="card" data-index="${index}">
-      <img class="cover" loading="lazy" src="${esc(m.cover||'')}" alt="" onerror="this.style.visibility='hidden'">
+      <div class="cover-wrap">
+        <div class="cover-fallback">${esc(initial)}</div>
+        <img class="cover" loading="lazy" src="${esc(m.cover||'')}" alt="" onload="this.parentElement.classList.add('has-image')" onerror="this.remove()">
+      </div>
       <div class="card-body"><h3 class="card-title">${esc(m.title)}</h3>
       <div class="card-sub">${esc(m.author || (m.kind==='BOOK'?'Книга':'Манга'))}${m.chapters ? ' · '+m.chapters+' гл.' : ''}</div></div>
-    </article>`).join('');
+    </article>`;
+  }).join('');
   document.querySelectorAll('.card').forEach(el => el.onclick = () => {
     const item = state.items[Number(el.dataset.index)];
     if(!item) return;
@@ -111,12 +141,30 @@ function renderLibrary(items, searchMode=false){
     ? '<div class="empty">Сервер ничего не нашёл.<br>Попробуй другое название.</div>'
     : '<div class="empty">Пока пусто.<br>Добавь книги или мангу в Akkord на компьютере.</div>';
 }
+function renderSkeleton(){
+  $('grid').innerHTML = Array.from({length:8},()=>'<div class="skeleton"></div>').join('');
+}
+function progress(value, visible=true){
+  const bar=$('nav-progress');
+  if(!bar) return;
+  bar.style.opacity = visible ? '1' : '0';
+  bar.style.width = Math.max(0,Math.min(100,value)) + '%';
+}
 async function loadLibrary(){
+  renderSkeleton();
+  progress(18);
   try {
     const data = await api('/api/library');
+    progress(100);
     state.library = data.items||[];
     renderLibrary(state.library);
-  } catch(e){ $('lib-status').textContent = 'Ошибка: '+e.message; }
+  } catch(e){
+    progress(100);
+    $('lib-status').textContent = 'Ошибка: '+e.message;
+    $('grid').innerHTML = '<div class="empty">Нет связи с компьютером.<br>Проверь, что Akkord открыт и сервер включён.</div>';
+  } finally {
+    setTimeout(()=>progress(0,false),400);
+  }
 }
 function renderDetail(data, coverOverride){
   state.manga = data.manga; state.chapters = data.chapters||[];
@@ -182,17 +230,39 @@ async function openChapter(id){
       applyFont();
     }
     restoreProgress();
+    appendReaderNav(id);
   }catch(e){
     $('reader').innerHTML = `<div class="reader-top"><button id="reader-back">←</button><div class="title">Глава</div></div><div class="empty">${esc(e.message)}<br><br>Сервер не смог загрузить главу. Проверь источник и интернет на компьютере.</div>`;
     $('reader-back').onclick = () => { show('detail'); };
   }
 }
 function applyFont(){ document.documentElement.style.setProperty('--reader-size', state.fontSize+'px'); }
+function appendReaderNav(chapterId){
+  const index = state.chapters.findIndex(c => c.id === chapterId);
+  if(index < 0) return;
+  const prev = state.chapters[index-1];
+  const next = state.chapters[index+1];
+  const nav = document.createElement('div');
+  nav.className = 'reader-nav';
+  nav.innerHTML = `<button id="nav-prev" ${prev?'':'disabled'}>← Глава</button>
+    <span>${index+1} / ${state.chapters.length}</span>
+    <button id="nav-next" ${next?'':'disabled'}>Глава →</button>`;
+  $('reader').appendChild(nav);
+  if(prev) $('nav-prev').onclick = () => openChapter(prev.id);
+  if(next) $('nav-next').onclick = () => openChapter(next.id);
+}
 function progressKey(){ return `akkord:${state.manga?.id}:${state.chapter?.chapterId}`; }
 function restoreProgress(){
   const saved = localStorage.getItem(progressKey());
   if(saved) requestAnimationFrame(()=>window.scrollTo(0, Number(saved)||0));
-  window.onscroll = () => localStorage.setItem(progressKey(), String(window.scrollY));
+  window.onscroll = () => {
+    localStorage.setItem(progressKey(), String(window.scrollY));
+    const bar = $('read-progress');
+    if(bar){
+      const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      bar.style.width = Math.min(100, (window.scrollY / max) * 100) + '%';
+    }
+  };
 }
 let searchSeq = 0;
 $('search').oninput = (event) => {
@@ -204,14 +274,19 @@ $('search').oninput = (event) => {
   }
   const seq = ++searchSeq;
   $('lib-status').textContent = 'Ищу на сервере…';
+  progress(24);
   fetch('/api/search?q=' + encodeURIComponent(q))
     .then(r => r.json())
     .then(data => {
       if (seq !== searchSeq) return;
+      progress(100);
       renderLibrary(data.items || [], true);
+      setTimeout(() => progress(0, false), 400);
     })
     .catch(e => {
+      progress(100);
       if (seq === searchSeq) $('lib-status').textContent = 'Поиск не ответил: ' + e.message;
+      setTimeout(() => progress(0, false), 400);
     });
 };
 loadLibrary();

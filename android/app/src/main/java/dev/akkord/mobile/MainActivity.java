@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
@@ -19,6 +20,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -46,6 +48,7 @@ public class MainActivity extends Activity {
 
     private SharedPreferences prefs;
     private WebView web;
+    private ProgressBar pageProgress;
     private LinearLayout setup;
     private EditText input;
     private TextView status;
@@ -75,16 +78,44 @@ public class MainActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(16), dp(10), dp(10), dp(10));
-        header.setBackgroundColor(SURFACE);
+        header.setPadding(dp(14), dp(10), dp(10), dp(10));
+        GradientDrawable headerBg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{Color.rgb(30, 24, 46), SURFACE});
+        header.setBackground(headerBg);
+
+        TextView logo = new TextView(this);
+        logo.setText("A");
+        logo.setTextColor(Color.rgb(22, 15, 27));
+        logo.setTextSize(16);
+        logo.setTypeface(Typeface.DEFAULT_BOLD);
+        logo.setGravity(Gravity.CENTER);
+        GradientDrawable logoBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{ACCENT, ACCENT2});
+        logoBg.setCornerRadius(dp(9));
+        logo.setBackground(logoBg);
+        LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(32), dp(32));
+        logoParams.rightMargin = dp(9);
+        header.addView(logo, logoParams);
+
+        LinearLayout titleBox = new LinearLayout(this);
+        titleBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams titleBoxParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        header.addView(titleBox, titleBoxParams);
 
         TextView title = new TextView(this);
         title.setText("Akkord");
         title.setTextColor(TEXT);
         title.setTextSize(18);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        header.addView(title);
+        titleBox.addView(title);
+
+        TextView subtitle = new TextView(this);
+        subtitle.setText("библиотека с компьютера");
+        subtitle.setTextColor(DIM);
+        subtitle.setTextSize(10);
+        titleBox.addView(subtitle);
 
         Button server = new Button(this);
         server.setText("Сервер");
@@ -97,11 +128,21 @@ public class MainActivity extends Activity {
 
         root.addView(header);
 
+        pageProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        pageProgress.setMax(100);
+        pageProgress.setVisibility(View.GONE);
+        pageProgress.setProgressTintList(ColorStateList.valueOf(ACCENT));
+        pageProgress.setProgressBackgroundTintList(ColorStateList.valueOf(SURFACE));
+        root.addView(pageProgress, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(2)));
+
         FrameLayout content = new FrameLayout(this);
         content.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         web = new WebView(this);
         web.setBackgroundColor(INK);
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -109,7 +150,16 @@ public class MainActivity extends Activity {
         settings.setUseWideViewPort(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
-        web.setWebChromeClient(new WebChromeClient());
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onProgressChanged(WebView view, int newProgress) {
+                if (pageProgress == null) return;
+                pageProgress.setVisibility(newProgress >= 100 ? View.GONE : View.VISIBLE);
+                pageProgress.setProgress(newProgress);
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView view, String url) {
@@ -137,13 +187,31 @@ public class MainActivity extends Activity {
     private LinearLayout buildSetup() {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackgroundColor(INK);
+        GradientDrawable setupBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.rgb(24, 18, 38), INK});
+        panel.setBackground(setupBg);
         panel.setPadding(dp(22), dp(24), dp(22), dp(24));
         panel.setVisibility(View.GONE);
 
         ScrollView scroll = new ScrollView(this);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
+
+        TextView heroLogo = new TextView(this);
+        heroLogo.setText("A");
+        heroLogo.setTextColor(Color.rgb(22, 15, 27));
+        heroLogo.setTextSize(30);
+        heroLogo.setTypeface(Typeface.DEFAULT_BOLD);
+        heroLogo.setGravity(Gravity.CENTER);
+        GradientDrawable heroBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{ACCENT, ACCENT2});
+        heroBg.setCornerRadius(dp(20));
+        heroLogo.setBackground(heroBg);
+        LinearLayout.LayoutParams heroParams = new LinearLayout.LayoutParams(dp(72), dp(72));
+        heroParams.bottomMargin = dp(18);
+        box.addView(heroLogo, heroParams);
 
         TextView mark = new TextView(this);
         mark.setText("AKKORD MOBILE");
