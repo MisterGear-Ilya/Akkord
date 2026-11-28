@@ -53,18 +53,21 @@ class MobileServer(
 
     fun start() {
         if (http != null) return
-        runCatching {
-            val server = HttpServer.create(InetSocketAddress("0.0.0.0", port), 0)
-            server.executor = Executors.newFixedThreadPool(8)
-            server.createContext("/", ::handle)
-            server.start()
-            http = server
-            val ip = localIp()
-            status.value = "http://$ip:$port/mobile"
-            startDiscovery()
-        }.onFailure { error ->
-            status.value = "Не удалось запустить сервер: ${error.message ?: error::class.simpleName}"
+        var lastError: Throwable? = null
+        for (candidate in listOf(port, 8789, 8790, 8791)) {
+            runCatching {
+                val server = HttpServer.create(InetSocketAddress("0.0.0.0", candidate), 0)
+                server.executor = Executors.newFixedThreadPool(8)
+                server.createContext("/", ::handle)
+                server.start()
+                http = server
+                val ip = localIp()
+                status.value = "http://$ip:$candidate/mobile"
+                startDiscovery()
+                return
+            }.onFailure { lastError = it }
         }
+        status.value = "Не удалось запустить сервер: ${lastError?.message ?: "порт занят"}"
     }
 
     fun stop() {
