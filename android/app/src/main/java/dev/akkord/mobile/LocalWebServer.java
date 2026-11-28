@@ -55,6 +55,7 @@ final class LocalWebServer {
     private final Map<String, PhoneModels.Content> contentCache = new ConcurrentHashMap<>();
     private final Set<String> downloading =
             Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
+    private final Map<String, CatalogCache> catalogCache = new ConcurrentHashMap<>();
 
     private ServerSocket server;
     private Thread thread;
@@ -114,12 +115,16 @@ final class LocalWebServer {
     private void handle(Socket client) {
         try {
             client.setSoTimeout(30_000);
-            RawRequest request = readRequest(client.getInputStream());
-            if (request == null) return;
-            if (request.path.startsWith("/api/")) {
-                api(client, request.path, request.query, request.method, request.body);
-            } else {
-                staticAsset(client, request.path);
+            InputStream input = client.getInputStream();
+            while (true) {
+                RawRequest request = readRequest(input);
+                if (request == null) break;
+                if (request.path.startsWith("/api/")) {
+                    api(client, request.path, request.query, request.method, request.body);
+                } else {
+                    staticAsset(client, request.path);
+                }
+                if (!request.keepAlive) break;
             }
         } catch (Exception ignored) {
         }
@@ -145,6 +150,7 @@ final class LocalWebServer {
         if (parts.length < 2) return null;
         String method = parts[0].toUpperCase();
         String target = parts[1];
+        String protocol = parts.length > 2 ? parts[2] : "HTTP/1.0";
         Map<String, String> headers = new HashMap<>();
         for (int i = 1; i < lines.length; i++) {
             int colon = lines[i].indexOf(':');
@@ -167,7 +173,10 @@ final class LocalWebServer {
             path = target.substring(0, queryIndex);
             rawQuery = target.substring(queryIndex + 1);
         }
-        return new RawRequest(method, path, parseQuery(rawQuery), body);
+        return new RawRequest(method, path, parseQuery(rawQuery), body,
+                protocol.contains("1.1")
+                        ? !"close".equalsIgnoreCase(headers.get("connection"))
+                        : "keep-alive".equalsIgnoreCase(headers.get("connection")));
     }
 
     private void api(Socket client, String path, Map<String, String> query, String method, byte[] rawBody) throws Exception {
@@ -177,7 +186,7 @@ final class LocalWebServer {
                 body.put("ok", true);
                 body.put("local", true);
                 body.put("embedded", true);
-                body.put("version", "6.3");
+                body.put("version", "6.4");
                 body.put("titles", store.titles().size());
                 sendJson(client, 200, body);
                 return;
@@ -192,17 +201,20 @@ final class LocalWebServer {
                         value(query.get("name")),
                         value(query.get("url")));
                 sources.reload();
+                catalogCache.clear();
                 sendJson(client, 200, settingsJson());
                 return;
             }
             if (path.equals("/api/settings/source/remove")) {
                 settings.removeCustomSource(value(query.get("id")));
                 sources.reload();
+                catalogCache.clear();
                 sendJson(client, 200, settingsJson());
                 return;
             }
             if (path.equals("/api/settings/source")) {
                 settings.setSourceEnabled(value(query.get("id")), !"0".equals(value(query.get("enabled"))));
+                catalogCache.clear();
                 sendJson(client, 200, settingsJson());
                 return;
             }
@@ -222,10 +234,32 @@ final class LocalWebServer {
             if (path.equals("/api/library")) {
                 JSONArray items = new JSONArray();
                 for (PhoneModels.Title title : store.titles()) {
-                    items.put(titleJson(title, title.chapters.size(), false));
+                    JSONObject item = titleJson(title, title.chapters.size(), false);
+                    int unread = 0;
+                    int downloaded = 0;
+                    long lastReadAt = 0;
+                    for (PhoneModels.Chapter chapter : title.chapters) {
+                        if (!chapter.read) unread++;
+                        if (chapter.downloaded) downloaded++;
+                        if (chapter.lastReadAt > lastReadAt) lastReadAt = chapter.lastReadAt;
+                    }
+                    item.put("unread", unread);
+                    item.put("downloadedCount", downloaded);
+                    item.put("lastReadAt", lastReadAt);
+                    items.put(item);
                 }
                 JSONObject body = new JSONObject();
                 body.put("items", items);
+                PhoneModels.Owned last = store.lastRead();
+                if (last != null) {
+                    JSONObject continuation = new JSONObject();
+                    continuation.put("titleId", last.title.id);
+                    continuation.put("title", last.title.title);
+                    continuation.put("chapterId", last.chapter.id);
+                    continuation.put("chapterName", last.chapter.name);
+                    continuation.put("cover", "/api/cover/" + encode(last.title.id));
+                    body.put("continue", continuation);
+                }
                 sendJson(client, 200, body);
                 return;
             }
@@ -250,9 +284,20 @@ final class LocalWebServer {
                     return;
                 }
                 int page = parseInt(query.get("page"), 0);
+                String key = "browse:" + adapter.id() + ":" + page;
+                CatalogCache cached = catalogCache.get(key);
+                if (cached != null && System.currentTimeMillis() - cached.createdAt < 120_000) {
+                    JSONObject body = new JSONObject();
+                    body.put("items", cached.items);
+                    body.put("cached", true);
+                    sendJson(client, 200, body);
+                    return;
+                }
                 List<PhoneModels.Title> titles = adapter.popular(page);
+                JSONArray items = titlesJson(titles);
+                catalogCache.put(key, new CatalogCache(System.currentTimeMillis(), items));
                 JSONObject body = new JSONObject();
-                body.put("items", titlesJson(titles));
+                body.put("items", items);
                 sendJson(client, 200, body);
                 return;
             }
@@ -269,9 +314,20 @@ final class LocalWebServer {
                     sendJson(client, 403, error("Источник выключен"));
                     return;
                 }
+                String key = "search:" + (only == null ? "*" : only.id()) + ":" + text.toLowerCase();
+                CatalogCache cached = catalogCache.get(key);
+                if (cached != null && System.currentTimeMillis() - cached.createdAt < 90_000) {
+                    JSONObject body = new JSONObject();
+                    body.put("items", cached.items);
+                    body.put("cached", true);
+                    sendJson(client, 200, body);
+                    return;
+                }
                 SearchResult result = search(text, only);
+                JSONArray items = titlesJson(result.items);
+                catalogCache.put(key, new CatalogCache(System.currentTimeMillis(), items));
                 JSONObject body = new JSONObject();
-                body.put("items", titlesJson(result.items));
+                body.put("items", items);
                 body.put("errors", new JSONArray(result.errors));
                 sendJson(client, 200, body);
                 return;
@@ -332,6 +388,16 @@ final class LocalWebServer {
                 sendJson(client, 200, detailsJson(title, title.chapters, false));
                 return;
             }
+            if (path.equals("/api/read")) {
+                String id = value(query.get("id"));
+                boolean read = !"0".equals(value(query.get("read")));
+                store.markRead(id, read);
+                JSONObject body = new JSONObject();
+                body.put("ok", true);
+                body.put("read", read);
+                sendJson(client, 200, body);
+                return;
+            }
             if (path.startsWith("/api/chapter/")) {
                 String id = decode(path.substring("/api/chapter/".length()));
                 PhoneModels.Owned owned = resolve(id);
@@ -340,6 +406,7 @@ final class LocalWebServer {
                     return;
                 }
                 PhoneModels.Content content = content(owned);
+                if (store.chapter(id) != null) store.markRead(id, true);
                 JSONObject body = new JSONObject();
                 body.put("chapterId", id);
                 body.put("name", owned.chapter.name);
@@ -381,7 +448,7 @@ final class LocalWebServer {
                 }
                 byte[] bytes = cachedImage(title.cover, coversCacheDir);
                 if (bytes == null) sendJson(client, 404, error("Обложка не загрузилась"));
-                else sendBytes(client, 200, mime(bytes, title.cover), bytes);
+                else sendBytes(client, 200, mime(bytes, title.cover), bytes, true);
                 return;
             }
             if (path.equals("/api/image")) {
@@ -392,7 +459,7 @@ final class LocalWebServer {
                 }
                 byte[] bytes = cachedImage(url, coversCacheDir);
                 if (bytes == null) sendJson(client, 404, error("Картинка не загрузилась"));
-                else sendBytes(client, 200, mime(bytes, url), bytes);
+                else sendBytes(client, 200, mime(bytes, url), bytes, true);
                 return;
             }
             if (path.equals("/api/download")) {
@@ -532,7 +599,7 @@ final class LocalWebServer {
         File local = new File(chapterDir(chapterId), index + ".img");
         if (owned.chapter.downloaded && local.isFile()) {
             byte[] bytes = readFile(local);
-            sendBytes(client, 200, mime(bytes, local.getName()), bytes);
+            sendBytes(client, 200, mime(bytes, local.getName()), bytes, true);
             return;
         }
         PhoneModels.Content content = content(owned);
@@ -544,7 +611,7 @@ final class LocalWebServer {
         File cached = new File(new File(pagesCacheDir, hash(chapterId)), index + ".img");
         if (cached.isFile()) {
             byte[] bytes = readFile(cached);
-            sendBytes(client, 200, mime(bytes, url), bytes);
+            sendBytes(client, 200, mime(bytes, url), bytes, true);
             return;
         }
         byte[] bytes = HttpText.bytes(url, imageHeaders(url));
@@ -553,7 +620,7 @@ final class LocalWebServer {
         try (FileOutputStream output = new FileOutputStream(cached)) {
             output.write(bytes);
         }
-        sendBytes(client, 200, mime(bytes, url), bytes);
+        sendBytes(client, 200, mime(bytes, url), bytes, true);
     }
 
     private PhoneModels.Content content(PhoneModels.Owned owned) throws Exception {
@@ -806,6 +873,7 @@ final class LocalWebServer {
         item.put("format", title.format);
         item.put("chapters", chapters);
         item.put("searchable", searchable);
+        item.put("addedAt", title.addedAt);
         item.put("coverRaw", title.cover == null ? "" : title.cover);
         if (title.cover != null && !title.cover.isEmpty()) {
             if (searchable) item.put("cover", "/api/image?url=" + encode(title.cover));
@@ -831,6 +899,8 @@ final class LocalWebServer {
             row.put("read", false);
             row.put("pageCount", chapter.pageCount);
             row.put("downloaded", chapter.downloaded);
+            row.put("read", chapter.read);
+            row.put("lastReadAt", chapter.lastReadAt);
             rows.put(row);
         }
         body.put("chapters", rows);
@@ -1019,14 +1089,19 @@ final class LocalWebServer {
     }
 
     private void sendBytes(Socket client, int code, String type, byte[] body) throws IOException {
+        sendBytes(client, code, type, body, false);
+    }
+
+    private void sendBytes(Socket client, int code, String type, byte[] body, boolean cache) throws IOException {
         OutputStream output = client.getOutputStream();
         String reason = code == 200 ? "OK" : code == 404 ? "Not Found" : "Error";
+        String cacheHeader = cache ? "public, max-age=86400" : "no-store";
         String head = "HTTP/1.1 " + code + " " + reason + "\r\n" +
                 "Content-Type: " + type + "\r\n" +
                 "Content-Length: " + body.length + "\r\n" +
                 "Access-Control-Allow-Origin: *\r\n" +
-                "Cache-Control: no-store\r\n" +
-                "Connection: close\r\n\r\n";
+                "Cache-Control: " + cacheHeader + "\r\n" +
+                "Connection: keep-alive\r\n\r\n";
         output.write(head.getBytes(StandardCharsets.UTF_8));
         output.write(body);
         output.flush();
@@ -1043,17 +1118,29 @@ final class LocalWebServer {
         connections.shutdownNow();
     }
 
+    private static final class CatalogCache {
+        final long createdAt;
+        final JSONArray items;
+
+        CatalogCache(long createdAt, JSONArray items) {
+            this.createdAt = createdAt;
+            this.items = items;
+        }
+    }
+
     private static final class RawRequest {
         final String method;
         final String path;
         final Map<String, String> query;
         final byte[] body;
+        final boolean keepAlive;
 
-        RawRequest(String method, String path, Map<String, String> query, byte[] body) {
+        RawRequest(String method, String path, Map<String, String> query, byte[] body, boolean keepAlive) {
             this.method = method;
             this.path = path;
             this.query = query;
             this.body = body;
+            this.keepAlive = keepAlive;
         }
     }
 

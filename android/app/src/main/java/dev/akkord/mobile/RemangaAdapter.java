@@ -139,7 +139,7 @@ final class RemangaAdapter implements SourceAdapter {
         if (branchId.isEmpty()) throw new Exception("Remanga не вернула номер ветки");
 
         List<PhoneModels.Chapter> result = new ArrayList<>();
-        for (int page = 1; page <= 10; page++) {
+        for (int page = 1; page <= 6; page++) {
             String url = api + "/titles/chapters/?branch_id=" + encode(branchId)
                     + "&ordering=index&page=" + page + "&count=50&user_data=1";
             JSONArray content = resultArray(new JSONObject(get(url)));

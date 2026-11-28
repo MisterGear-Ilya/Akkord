@@ -46,6 +46,8 @@ final class PhoneModels {
         int pageCount = 0;
         boolean downloaded = false;
         long downloadedAt = 0;
+        boolean read = false;
+        long lastReadAt = 0;
 
         Chapter copy() {
             Chapter copy = new Chapter();
@@ -57,6 +59,8 @@ final class PhoneModels {
             copy.pageCount = pageCount;
             copy.downloaded = downloaded;
             copy.downloadedAt = downloadedAt;
+            copy.read = read;
+            copy.lastReadAt = lastReadAt;
             return copy;
         }
     }

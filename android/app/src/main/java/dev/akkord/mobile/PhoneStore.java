@@ -75,13 +75,44 @@ final class PhoneStore {
                 chapter.downloadedAt = old.downloadedAt;
                 chapter.pageCount = old.pageCount;
             }
+            if (old != null) {
+                chapter.read = old.read;
+                chapter.lastReadAt = old.lastReadAt;
+            }
         }
         titles.put(merged.id, merged);
         save();
     }
 
-    synchronized void markDownloaded(String chapterId, int pageCount) {
+    synchronized void markRead(String chapterId, boolean read) {
         PhoneModels.Owned owned = chapter(chapterId);
+        if (owned == null) return;
+        owned.chapter.read = read;
+        owned.chapter.lastReadAt = read ? System.currentTimeMillis() : 0;
+        save();
+    }
+
+    synchronized PhoneModels.Owned lastRead() {
+        PhoneModels.Owned best = null;
+        for (PhoneModels.Owned owned : allChapters()) {
+            if (owned.chapter.lastReadAt > 0) {
+                if (best == null || owned.chapter.lastReadAt > best.chapter.lastReadAt) best = owned;
+            }
+        }
+        return best;
+    }
+
+    private List<PhoneModels.Owned> allChapters() {
+        List<PhoneModels.Owned> result = new ArrayList<>();
+        for (PhoneModels.Title title : titles.values()) {
+            for (PhoneModels.Chapter chapter : title.chapters) {
+                result.add(new PhoneModels.Owned(title, chapter));
+            }
+        }
+        return result;
+    }
+
+    synchronized void markDownloaded(String chapterId, int pageCount) {        PhoneModels.Owned owned = chapter(chapterId);
         if (owned == null) return;
         owned.chapter.downloaded = true;
         owned.chapter.downloadedAt = System.currentTimeMillis();
@@ -139,6 +170,8 @@ final class PhoneStore {
                         chapter.pageCount = row.optInt("pageCount", 0);
                         chapter.downloaded = row.optBoolean("downloaded", false);
                         chapter.downloadedAt = row.optLong("downloadedAt", 0);
+                        chapter.read = row.optBoolean("read", false);
+                        chapter.lastReadAt = row.optLong("lastReadAt", 0);
                         title.chapters.add(chapter);
                     }
                 }
@@ -178,6 +211,8 @@ final class PhoneStore {
                     row.put("pageCount", chapter.pageCount);
                     row.put("downloaded", chapter.downloaded);
                     row.put("downloadedAt", chapter.downloadedAt);
+                    row.put("read", chapter.read);
+                    row.put("lastReadAt", chapter.lastReadAt);
                     chapters.put(row);
                 }
                 item.put("chapters", chapters);
