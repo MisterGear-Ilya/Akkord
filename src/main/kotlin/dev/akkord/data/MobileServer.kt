@@ -106,6 +106,10 @@ class MobileServer(
                     val raw = exchange.requestBody.bufferedReader(Charsets.UTF_8).use { it.readText() }
                     sendJson(exchange, 200, aiChat(raw))
                 }
+                path == "/api/ai/music" -> {
+                    val raw = exchange.requestBody.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    sendJson(exchange, 200, aiMusic(raw))
+                }
                 path == "/api/library" -> sendJson(exchange, 200, buildJsonObject {
                     put("items", libraryItems())
                 })
@@ -420,8 +424,7 @@ class MobileServer(
         }
     }
 
-    private fun aiChat(raw: String): JsonElement {
-        val root = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
+    private fun aiChat(raw: String): JsonElement {        val root = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
         val question = root?.get("q")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         val context = root?.get("context")?.jsonPrimitive?.contentOrNull.orEmpty().take(12_000)
         if (question.isBlank()) return error("Пустой вопрос")
@@ -452,6 +455,57 @@ class MobileServer(
             put("text", completion?.text.orEmpty())
             put("model", completion?.model ?: LocalAiMoodAnalyzer.lastUsedModel.orEmpty())
             put("error", if (completion == null) LocalAiMoodAnalyzer.lastError ?: "ИИ не ответил" else "")
+        }
+    }
+
+    private fun aiMusic(raw: String): JsonElement {
+        val root = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
+        val context = root?.get("context")?.jsonPrimitive?.contentOrNull.orEmpty().take(8_000)
+        val prompt = buildString {
+            appendLine("Определи настроение отрывка для фоновой музыки.")
+            appendLine("Верни строго JSON без markdown:")
+            appendLine("{\"mood\":\"CALM\",\"reason\":\"кратко\"}")
+            appendLine("mood: CALM, DAWN, MYSTERY, TENSION, CHASE, SORROW.")
+            if (context.isNotBlank()) {
+                appendLine()
+                appendLine("Текст:")
+                appendLine(context)
+            }
+        }.trim()
+        val completion = runCatching {
+            runBlocking {
+                LocalAiMoodAnalyzer.completeTextDetailed(
+                    prompt = prompt,
+                    endpoint = repo.settings.aiEndpoint,
+                    model = repo.settings.aiModel,
+                    system = "Ты музыкальный редактор. Отвечай только JSON.",
+                    maxChars = 800,
+                )
+            }
+        }.getOrNull()
+        val rawAnswer = completion?.text.orEmpty()
+        val mood = Regex("\"mood\"\\s*:\\s*\"([A-Z_]+)\"")
+            .find(rawAnswer)?.groupValues?.getOrNull(1)
+            ?: moodFromText(context)
+        val reason = Regex("\"reason\"\\s*:\\s*\"([^\"]*)\"")
+            .find(rawAnswer)?.groupValues?.getOrNull(1).orEmpty()
+        return buildJsonObject {
+            put("ok", true)
+            put("mood", mood)
+            put("reason", reason.ifBlank { if (completion == null) "локальная оценка" else "ИИ" })
+            put("model", completion?.model ?: "local")
+        }
+    }
+
+    private fun moodFromText(text: String): String {
+        val lower = text.lowercase()
+        return when {
+            listOf("погон", "бег", "битв", "атак", "chase", "fight", "battle").any(lower::contains) -> "CHASE"
+            listOf("смерт", "потер", "груст", "печал", "слез", "sorrow", "sad", "death").any(lower::contains) -> "SORROW"
+            listOf("ужас", "страх", "тревог", "опасн", "кров", "tension", "fear").any(lower::contains) -> "TENSION"
+            listOf("тайн", "загад", "мрак", "ноч", "mystery", "dark", "secret").any(lower::contains) -> "MYSTERY"
+            listOf("рассвет", "утро", "надежд", "свет", "dawn", "morning", "hope").any(lower::contains) -> "DAWN"
+            else -> "CALM"
         }
     }
 

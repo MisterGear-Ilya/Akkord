@@ -186,7 +186,7 @@ final class LocalWebServer {
                 body.put("ok", true);
                 body.put("local", true);
                 body.put("embedded", true);
-                body.put("version", "6.4");
+                body.put("version", "6.5");
                 body.put("titles", store.titles().size());
                 sendJson(client, 200, body);
                 return;
@@ -229,6 +229,10 @@ final class LocalWebServer {
             }
             if (path.equals("/api/ai/chat")) {
                 sendJson(client, 200, aiChat(rawBody));
+                return;
+            }
+            if (path.equals("/api/ai/music")) {
+                sendJson(client, 200, aiMusic(rawBody));
                 return;
             }
             if (path.equals("/api/library")) {
@@ -799,6 +803,56 @@ final class LocalWebServer {
             }
             return result;
         }
+    }
+
+    private JSONObject aiMusic(byte[] rawBody) {
+        JSONObject result = new JSONObject();
+        String context = "";
+        try {
+            JSONObject request = new JSONObject(new String(rawBody, StandardCharsets.UTF_8));
+            context = request.optString("context");
+            if (context.length() > 8000) context = context.substring(0, 8000);
+        } catch (Exception ignored) {
+        }
+        try {
+            String server = settings.aiServer();
+            if (!server.isEmpty()) {
+                JSONObject payload = new JSONObject();
+                payload.put("context", context);
+                String body = HttpText.postJson(server + "/api/ai/music", payload.toString(), jsonHeaders());
+                JSONObject remote = new JSONObject(body);
+                if (remote.optBoolean("ok")) {
+                    remote.put("source", "pc");
+                    return remote;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            result.put("ok", true);
+            result.put("mood", moodFromText(context));
+            result.put("reason", "локальная оценка");
+            result.put("source", "local");
+        } catch (Exception ignored) {
+        }
+        return result;
+    }
+
+    private static String moodFromText(String text) {
+        String lower = text == null ? "" : text.toLowerCase();
+        if (containsAny(lower, "погон", "бег", "битв", "атак", "chase", "fight", "battle")) return "CHASE";
+        if (containsAny(lower, "смерт", "потер", "груст", "печал", "слез", "sorrow", "sad", "death")) return "SORROW";
+        if (containsAny(lower, "ужас", "страх", "тревог", "опасн", "кров", "tension", "fear")) return "TENSION";
+        if (containsAny(lower, "тайн", "загад", "мрак", "ноч", "mystery", "dark", "secret")) return "MYSTERY";
+        if (containsAny(lower, "рассвет", "утро", "надежд", "свет", "dawn", "morning", "hope")) return "DAWN";
+        return "CALM";
+    }
+
+    private static boolean containsAny(String text, String... values) {
+        for (String value : values) {
+            if (text.contains(value)) return true;
+        }
+        return false;
     }
 
     private JSONObject aiChat(byte[] rawBody) {

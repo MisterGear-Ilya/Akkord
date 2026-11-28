@@ -22,6 +22,7 @@ final class Sources {
         adapters.clear();
         adapters.add(new RemangaAdapter());
         adapters.add(new MangaDexAdapter());
+        adapters.add(new MangaPillAdapter());
         adapters.add(new WikisourceAdapter("ru"));
         adapters.add(new WikisourceAdapter("en"));
         adapters.add(new GutenbergAdapter(new File(context.getFilesDir(), "books")));

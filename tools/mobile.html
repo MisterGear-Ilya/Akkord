@@ -31,6 +31,16 @@ header{position:sticky;top:0;z-index:20;padding:calc(12px + var(--safe-top)) 16p
 .search{margin-top:9px}
 .search input{width:100%;padding:11px 13px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:15px;outline:none}
 .search input:focus{border-color:var(--accent)}
+.source-select{width:100%;margin-top:6px;padding:8px 10px;border-radius:9px;border:1px solid var(--border);background:var(--surface);color:var(--dim);font-size:12px;outline:none}
+.music-panel{position:fixed;inset:0;z-index:80;background:rgba(5,4,10,.6);backdrop-filter:blur(6px);display:flex;align-items:flex-end;justify-content:center}
+.music-sheet{width:100%;max-width:520px;background:var(--surface);border:1px solid var(--border);border-radius:18px 18px 0 0;padding:16px 16px calc(18px + var(--safe-bottom));display:flex;flex-direction:column;gap:10px}
+.music-head{display:flex;align-items:center;justify-content:space-between}
+.music-head h3{margin:0;font-size:19px}
+.music-head p{margin:3px 0 0;color:var(--dim);font-size:12px}
+.music-close{width:34px;height:34px;border-radius:9px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:14px}
+.music-moods{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.music-moods .btn{padding:10px 4px;font-size:12px}
+.music-moods .btn.active{background:linear-gradient(135deg,rgba(255,143,190,.28),rgba(114,214,208,.18));border-color:var(--accent)}
 main{padding:14px 14px calc(30px + var(--safe-bottom))}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:12px}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;cursor:pointer}
@@ -145,7 +155,12 @@ body.reading main{padding-bottom:0}
     <button class="tab" data-tab="offline">Офлайн<span class="badge hidden" id="dl-count"></span></button>
     <button class="tab" data-tab="ai">ИИ</button>
   </div>
-  <div class="search" id="search-wrap"><input id="search" type="search" placeholder="Поиск по библиотеке и источникам" autocomplete="off"></div>
+  <div class="search" id="search-wrap">
+    <input id="search" type="search" placeholder="Поиск по библиотеке и источникам" autocomplete="off">
+    <select id="search-source" class="source-select" title="Источник для поиска">
+      <option value="">Все источники</option>
+    </select>
+  </div>
 </header>
 <main>
   <section id="library">
@@ -174,6 +189,21 @@ body.reading main{padding-bottom:0}
 </main>
 <div class="toast" id="toast"></div>
 <div id="read-progress"></div>
+<div class="music-panel hidden" id="music-panel">
+  <div class="music-sheet">
+    <div class="music-head"><div><h3>Музыка</h3><p id="music-status">Фон для чтения</p></div><button class="music-close" id="music-close">✕</button></div>
+    <button class="btn accent" id="music-ai" style="width:100%">✨ Подобрать ИИ по главе</button>
+    <div class="music-moods" id="music-moods">
+      <button class="btn" data-mood="CALM">Спокойно</button>
+      <button class="btn" data-mood="DAWN">Рассвет</button>
+      <button class="btn" data-mood="MYSTERY">Тайна</button>
+      <button class="btn" data-mood="TENSION">Тревога</button>
+      <button class="btn" data-mood="CHASE">Погоня</button>
+      <button class="btn" data-mood="SORROW">Грусть</button>
+    </div>
+    <button class="btn" id="music-stop" style="width:100%">Остановить музыку</button>
+  </div>
+</div>
 <script>
 const $ = (id) => document.getElementById(id);
 const SERVER = (new URLSearchParams(location.search).get('server') || '').replace(/\/+$/, '');
@@ -182,7 +212,7 @@ const state = { items: [], library: [], sources: [], manga: null, chapters: [], 
   fontSize: 19, activeSource: null, tab: 'library', readerBack: 'detail', remoteCover: '', remoteCoverRaw: '',
   aiServer: '', aiQuestion: '', aiAnswer: '', aiAutoAsk: false, addSourceOpen: false,
   librarySort: 'added', libraryFilter: 'all', continueItem: null,
-  catalogPage: 0, catalogItems: [], readerMode: 'webtoon', readerPage: 0 };
+  catalogPage: 0, catalogItems: [], readerMode: 'webtoon', readerPage: 0, searchSource: '', musicMood: 'CALM' };
 const toast = (text) => { const t=$('toast'); t.textContent=text; t.classList.add('show'); clearTimeout(t._timer); t._timer=setTimeout(()=>t.classList.remove('show'),2200); };
 const esc = (s='') => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function api(url){
@@ -413,6 +443,20 @@ function sourceName(sourceId){
   const found = (state.sources||[]).find(s => s.id === sourceId);
   return found ? found.name : sourceId;
 }
+function updateSourceSelect(){
+  const select = $('search-source');
+  if(!select) return;
+  const enabled = (state.sources || []).filter(s => s.enabled);
+  select.innerHTML = '<option value="">Все источники</option>' +
+    enabled.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+  if(state.searchSource && !enabled.some(s => s.id === state.searchSource)) state.searchSource = '';
+  select.value = state.searchSource || '';
+  select.onchange = () => {
+    state.searchSource = select.value;
+    const input = $('search');
+    if(input && input.value.trim()) input.dispatchEvent(new Event('input'));
+  };
+}
 function renderItems(targetId, statusId, items, searchMode, emptyText){
   state.items = items;
   $(statusId).textContent = searchMode
@@ -554,6 +598,7 @@ async function loadSources(){
   try{
     const data = await api('/api/sources');
     state.sources = (data.items || []).map(s => ({...s, enabled: s.enabled !== false}));
+    updateSourceSelect();
     if(!state.sources.length){
       $('src-status').textContent = 'Источники не найдены.';
       return;
@@ -860,7 +905,7 @@ function renderChapter(data, id){
   $('font-minus').onclick = () => { state.fontSize=Math.max(14,state.fontSize-1); applyFont(); };
   $('font-plus').onclick = () => { state.fontSize=Math.min(30,state.fontSize+1); applyFont(); };
   if($('ai-chapter')) $('ai-chapter').onclick = openAiForChapter;
-  if($('music-btn')) $('music-btn').onclick = toggleMusic;
+  if($('music-btn')) $('music-btn').onclick = openMusicPanel;
   if($('mode-btn')) $('mode-btn').onclick = () => {
     state.readerMode = state.readerMode === 'paged' ? 'webtoon' : 'paged';
     state.readerPage = 0;
@@ -939,32 +984,42 @@ let musicOn = false;
 let audioCtx = null;
 let musicMaster = null;
 let musicNodes = [];
+const MUSIC_PRESETS = {
+  CALM:    { notes: [110, 164.81, 220, 277.18, 329.63], lfo: 0.045, filter: 850,  volume: 0.09,  label: 'Спокойно' },
+  DAWN:    { notes: [130.81, 196, 261.63, 329.63, 392], lfo: 0.05,  filter: 1100, volume: 0.085, label: 'Рассвет' },
+  MYSTERY: { notes: [98, 146.83, 196, 233.08, 293.66],  lfo: 0.035, filter: 650,  volume: 0.08,  label: 'Тайна' },
+  TENSION: { notes: [110, 155.56, 220, 311.13, 349.23], lfo: 0.09,  filter: 720,  volume: 0.085, label: 'Тревога' },
+  CHASE:   { notes: [146.83, 220, 293.66, 440, 587.33], lfo: 0.12,  filter: 1200, volume: 0.075, label: 'Погоня' },
+  SORROW:  { notes: [110, 130.81, 164.81, 196, 261.63], lfo: 0.03,  filter: 600,  volume: 0.08,  label: 'Грусть' }
+};
 function toggleMusic(){
-  if(musicOn) stopMusic(); else startMusic();
+  if(musicOn) stopMusic(); else startMusic(state.musicMood || 'CALM');
 }
-function startMusic(){
+function startMusic(mood){
+  const preset = MUSIC_PRESETS[mood] || MUSIC_PRESETS.CALM;
+  if(musicOn) stopMusic();
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if(!Ctx){ toast('На телефоне нет Web Audio'); return; }
   try{
+    state.musicMood = MUSIC_PRESETS[mood] ? mood : 'CALM';
     audioCtx = new Ctx();
     if(audioCtx.state === 'suspended') audioCtx.resume();
     musicMaster = audioCtx.createGain();
     musicMaster.gain.value = 0.0001;
     musicMaster.connect(audioCtx.destination);
-    musicMaster.gain.linearRampToValueAtTime(0.09, audioCtx.currentTime + 1.4);
+    musicMaster.gain.linearRampToValueAtTime(preset.volume, audioCtx.currentTime + 1.4);
     musicNodes = [];
-    const notes = [110, 164.81, 220, 277.18, 329.63];
-    notes.forEach((freq, i) => {
+    preset.notes.forEach((freq, i) => {
       const osc = audioCtx.createOscillator();
       osc.type = i % 2 ? 'triangle' : 'sine';
       osc.frequency.value = freq;
       const filter = audioCtx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.value = 850 + i * 120;
+      filter.frequency.value = preset.filter + i * 90;
       const gain = audioCtx.createGain();
       gain.gain.value = 0.045 / (1 + i * 0.25);
       const lfo = audioCtx.createOscillator();
-      lfo.frequency.value = 0.045 + i * 0.017;
+      lfo.frequency.value = preset.lfo + i * 0.012;
       const lfoGain = audioCtx.createGain();
       lfoGain.gain.value = 0.022;
       lfo.connect(lfoGain);
@@ -979,7 +1034,8 @@ function startMusic(){
     musicOn = true;
     const button = $('music-btn');
     if(button) button.textContent = '♫';
-    toast('Музыка включена');
+    updateMusicPanel();
+    toast('Музыка: ' + preset.label);
   }catch(e){ toast('Не удалось включить музыку: '+e.message); stopMusic(); }
 }
 function stopMusic(){
@@ -998,7 +1054,52 @@ function stopMusic(){
   audioCtx = null; musicMaster = null; musicNodes = []; musicOn = false;
   const button = $('music-btn');
   if(button) button.textContent = '♪';
+  updateMusicPanel();
   toast('Музыка выключена');
+}
+function openMusicPanel(){
+  const panel = $('music-panel');
+  if(!panel) return;
+  panel.classList.remove('hidden');
+  updateMusicPanel();
+}
+function closeMusicPanel(){
+  const panel = $('music-panel');
+  if(panel) panel.classList.add('hidden');
+}
+function updateMusicPanel(){
+  const status = $('music-status');
+  if(status){
+    status.textContent = musicOn
+      ? 'Играет: ' + (MUSIC_PRESETS[state.musicMood]?.label || state.musicMood)
+      : 'Выбери настроение или доверь ИИ';
+  }
+  document.querySelectorAll('#music-moods .btn').forEach(button => {
+    button.classList.toggle('active', musicOn && button.dataset.mood === state.musicMood);
+  });
+}
+async function pickAiMusic(){
+  const status = $('music-status');
+  if(status) status.textContent = 'ИИ подбирает музыку…';
+  try{
+    const response = await fetch('/api/ai/music', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+      body: JSON.stringify({context: aiContext()})
+    });
+    const data = await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(data.error || ('HTTP '+response.status));
+    const mood = MUSIC_PRESETS[data.mood] ? data.mood : 'CALM';
+    startMusic(mood);
+    if(status){
+      status.textContent = 'ИИ: ' + (MUSIC_PRESETS[mood]?.label || mood) +
+        (data.reason ? ' · ' + data.reason : '') +
+        (data.source === 'local' ? ' · локально' : '');
+    }
+  }catch(e){
+    if(status) status.textContent = 'ИИ не ответил: ' + e.message;
+    toast('ИИ не подобрал музыку');
+  }
 }
 
 /* ---------- поиск ---------- */
@@ -1040,7 +1141,8 @@ $('search').oninput = (event) => {
   $(target.status).textContent = state.tab === 'sources' ? 'Ищу в источниках…' : 'Ищу на сервере и в источниках…';
   progress(24);
   let url = '/api/search?q=' + encodeURIComponent(q);
-  if(state.tab === 'sources' && state.activeSource) url += '&source=' + encodeURIComponent(state.activeSource.id);
+  const scopeSource = state.activeSource?.id || state.searchSource || '';
+  if(scopeSource) url += '&source=' + encodeURIComponent(scopeSource);
   fetch(baseUrl(url))
     .then(r => r.json())
     .then(data => {
@@ -1103,8 +1205,18 @@ window.akkordBack = function(){
 refreshBadge();
 restoreUi();
 loadLibrary();
+if($('music-close')) $('music-close').onclick = closeMusicPanel;
+if($('music-ai')) $('music-ai').onclick = pickAiMusic;
+if($('music-stop')) $('music-stop').onclick = stopMusic;
+if($('music-panel')) $('music-panel').onclick = (event) => {
+  if(event.target === $('music-panel')) closeMusicPanel();
+};
+document.querySelectorAll('#music-moods .btn').forEach(button => {
+  button.onclick = () => startMusic(button.dataset.mood);
+});
 api('/api/sources').then(data => {
   state.sources = (data.items || []).map(s => ({...s, enabled: s.enabled !== false}));
+  updateSourceSelect();
 }).catch(() => {});
 </script>
 </body>
