@@ -54,6 +54,7 @@ main{padding:14px 14px calc(30px + var(--safe-bottom))}
 .chapter .name{flex:1;font-size:14px;line-height:1.25}
 .chapter .arrow{color:var(--dim)}
 .chapter .dl{width:32px;height:30px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--accent2);font-size:13px;flex:none}
+.chapter .dl.done{color:#7ef0b8;border-color:rgba(126,240,184,.45)}
 .reader-top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:8px;padding:calc(9px + var(--safe-top)) 12px 9px;background:rgba(10,9,18,.9);backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
 .reader-top .title{flex:1;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .reader-top button{width:36px;height:34px;border-radius:9px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:16px;flex:none}
@@ -106,7 +107,7 @@ body.reading main{padding-bottom:0}
 <body>
 <div id="nav-progress"></div>
 <header id="top">
-  <div class="brand"><div class="logo">A</div><div><h1>Akkord</h1><p>библиотека с компьютера</p></div></div>
+  <div class="brand"><div class="logo">A</div><div><h1>Akkord</h1><p>библиотека на телефоне</p></div></div>
   <div class="tabs" id="tabs">
     <button class="tab active" data-tab="library">Библиотека</button>
     <button class="tab" data-tab="sources">Источники</button>
@@ -128,7 +129,7 @@ const $ = (id) => document.getElementById(id);
 const SERVER = (new URLSearchParams(location.search).get('server') || '').replace(/\/+$/, '');
 const baseUrl = (path) => !path ? path : (/^(https?:|blob:|data:|file:)/.test(path) ? path : (SERVER ? SERVER + path : path));
 const state = { items: [], library: [], sources: [], manga: null, chapters: [], chapter: null,
-  fontSize: 19, activeSource: null, tab: 'library', readerBack: 'detail', remoteCover: '' };
+  fontSize: 19, activeSource: null, tab: 'library', readerBack: 'detail', remoteCover: '', remoteCoverRaw: '' };
 const toast = (text) => { const t=$('toast'); t.textContent=text; t.classList.add('show'); clearTimeout(t._timer); t._timer=setTimeout(()=>t.classList.remove('show'),2200); };
 const esc = (s='') => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function api(url){
@@ -139,51 +140,12 @@ async function api(url){
 }
 
 /* ---------- офлайн-полка на телефоне ---------- */
-function offlineDb(){
-  return new Promise((resolve,reject)=>{
-    const req = indexedDB.open('akkord-offline', 1);
-    req.onupgradeneeded = () => {
-      if(!req.result.objectStoreNames.contains('chapters')) req.result.createObjectStore('chapters',{keyPath:'id'});
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-async function offlinePut(record){
-  const db = await offlineDb();
-  return new Promise((resolve,reject)=>{
-    const tx = db.transaction('chapters','readwrite');
-    tx.objectStore('chapters').put(record);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
-async function offlineGet(id){
-  const db = await offlineDb();
-  return new Promise((resolve,reject)=>{
-    const tx = db.transaction('chapters','readonly');
-    const req = tx.objectStore('chapters').get(id);
-    req.onsuccess = () => resolve(req.result || null);
-    req.onerror = () => reject(req.error);
-  });
-}
 async function offlineAll(){
-  const db = await offlineDb();
-  return new Promise((resolve,reject)=>{
-    const tx = db.transaction('chapters','readonly');
-    const req = tx.objectStore('chapters').getAll();
-    req.onsuccess = () => resolve(req.result || []);
-    req.onerror = () => reject(req.error);
-  });
+  const data = await api('/api/downloads');
+  return data.items || [];
 }
 async function offlineDelete(id){
-  const db = await offlineDb();
-  return new Promise((resolve,reject)=>{
-    const tx = db.transaction('chapters','readwrite');
-    tx.objectStore('chapters').delete(id);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  await api('/api/delete?id='+encodeURIComponent(id));
 }
 async function refreshBadge(){
   const items = await offlineAll().catch(()=>[]);
@@ -193,26 +155,14 @@ async function refreshBadge(){
   badge.classList.toggle('hidden', items.length === 0);
 }
 async function saveOffline(id, quiet=false){
-  if(!quiet) toast('Скачиваю главу для офлайна…');
+  if(!quiet) toast('Скачиваю главу на телефон…');
   try{
-    const data = await api('/api/chapter/'+encodeURIComponent(id));
-    const images = [];
-    if(data.kind === 'MANGA'){
-      for(let i=0;i<data.pageCount;i++){
-        const response = await fetch(baseUrl(`/api/page/${encodeURIComponent(id)}/${i}`));
-        if(!response.ok) throw new Error('страница '+(i+1));
-        images.push(await response.blob());
-      }
-    }
+    const data = await api('/api/download?id='+encodeURIComponent(id));
     const known = state.chapters.find(c => c.id === id);
-    await offlinePut({
-      id, data, images, savedAt: Date.now(),
-      mangaId: data.mangaId || state.manga?.id || '',
-      mangaTitle: data.mangaTitle || state.manga?.title || 'Без названия',
-      chapterName: data.name || known?.name || 'Глава'
-    });
+    if(known){ known.downloaded = true; known.pageCount = data.pageCount || known.pageCount; }
+    state.library = [];
     refreshBadge();
-    if(!quiet) toast('Глава сохранена офлайн');
+    if(!quiet) toast(data.pageCount ? `Сохранено страниц: ${data.pageCount}` : 'Глава сохранена на телефон');
     return true;
   }catch(e){
     if(!quiet) toast('Не удалось скачать: '+e.message);
@@ -225,7 +175,6 @@ async function downloadAll(){
   for(let i=0;i<state.chapters.length;i++){
     toast(`Скачиваю ${i+1} / ${state.chapters.length}…`);
     if(await saveOffline(state.chapters[i].id, true)) ok++;
-    await new Promise(r=>setTimeout(r,80));
   }
   toast(ok ? `Сохранено глав: ${ok}` : 'Не удалось скачать главы');
   refreshBadge();
@@ -238,14 +187,14 @@ async function loadOffline(){
   items.sort((a,b)=>(b.savedAt||0)-(a.savedAt||0));
   refreshBadge();
   if(!items.length){
-    $('offline').innerHTML = '<h2 class="section-title">Офлайн</h2><div class="empty">Здесь пока пусто.<br><br>Открой любую главу и нажми ⬇.<br>Или в книге нажми «Скачать всё» — главы останутся на телефоне и будут читаться без компьютера.</div>';
+    $('offline').innerHTML = '<h2 class="section-title">Офлайн</h2><div class="empty">Здесь пока пусто.<br><br>Открой любую главу и нажми ⬇.<br>Или в книге нажми «Скачать всё» — главы останутся на телефоне и будут читаться без интернета.</div>';
     return;
   }
   $('offline').innerHTML = `<h2 class="section-title">Офлайн · ${items.length}</h2>` + items.map((item, i) => `
     <div class="offline-item" data-offline="${i}">
       <div class="meta">
-        <div class="name">${esc(item.chapterName || item.data?.name || 'Глава')}</div>
-        <div class="sub">${esc(item.mangaTitle || 'Без названия')} · ${item.data?.kind === 'BOOK' ? 'книга' : 'манга'} · ${new Date(item.savedAt||Date.now()).toLocaleDateString('ru-RU')}</div>
+        <div class="name">${esc(item.chapterName || 'Глава')}</div>
+        <div class="sub">${esc(item.mangaTitle || 'Без названия')} · ${item.kind === 'BOOK' ? 'книга' : 'манга'} · ${new Date(item.savedAt||Date.now()).toLocaleDateString('ru-RU')}</div>
       </div>
       <button class="del" data-del="${esc(item.id)}" title="Удалить">✕</button>
       <div class="arrow">›</div>
@@ -253,8 +202,7 @@ async function loadOffline(){
   document.querySelectorAll('.offline-item').forEach(el => el.onclick = () => openOffline(items[Number(el.dataset.offline)]));
   document.querySelectorAll('.del').forEach(el => el.onclick = async (event) => {
     event.stopPropagation();
-    await offlineDelete(el.dataset.del);
-    toast('Удалено с телефона');
+    try { await offlineDelete(el.dataset.del); toast('Удалено с телефона'); } catch(e){ toast('Не удалось удалить: '+e.message); }
     loadOffline();
   });
 }
@@ -315,7 +263,7 @@ function renderItems(targetId, statusId, items, searchMode, emptyText){
     : `<div class="empty">${esc(emptyText)}</div>`;
 }
 function renderLibrary(items, searchMode=false){
-  renderItems('grid','lib-status',items,searchMode,'Пока пусто. Добавь книги или мангу в Akkord на компьютере.');
+  renderItems('grid','lib-status',items,searchMode,'Пока пусто. Открой «Источники», выбери тайтл и нажми «＋ В библиотеку».');
 }
 function renderSkeleton(){
   $('grid').innerHTML = Array.from({length:8},()=>'<div class="skeleton"></div>').join('');
@@ -337,8 +285,8 @@ async function loadLibrary(){
     renderLibrary(state.library);
   } catch(e){
     progress(100);
-    $('lib-status').textContent = 'Нет связи с компьютером';
-    $('grid').innerHTML = `<div class="empty">Не удалось открыть библиотеку.<br>${esc(e.message)}<br><br>Проверь, что Akkord открыт на компьютере и телефон в той же Wi-Fi сети.<br><br><button class="btn accent" onclick="openTab('offline')">Открыть офлайн-полку</button></div>`;
+    $('lib-status').textContent = 'Библиотека пуста или не открылась';
+    $('grid').innerHTML = `<div class="empty">Не удалось открыть библиотеку.<br>${esc(e.message)}<br><br>Проверь интернет и попробуй ещё раз.<br><br><button class="btn accent" onclick="loadLibrary()">Обновить</button> <button class="btn" onclick="openTab('offline')">Офлайн-полка</button></div>`;
   } finally {
     setTimeout(()=>progress(0,false),400);
   }
@@ -366,7 +314,7 @@ async function loadSources(){
         </div>`).join('');
     document.querySelectorAll('.source').forEach(el => el.onclick = () => openSource(state.sources[Number(el.dataset.source)]));
   }catch(e){
-    $('src-status').textContent = 'Нет связи с компьютером: ' + e.message;
+    $('src-status').textContent = 'Источники не ответили: ' + e.message;
   }
 }
 async function openSource(source){
@@ -394,7 +342,7 @@ function renderDetail(data, coverOverride, remote=false){
   const cover = coverOverride || `/api/cover/${encodeURIComponent(m.id)}`;
   $('detail').innerHTML = `
     <div class="toolbar"><button class="btn" id="back-lib">← Назад</button>
-      ${remote ? '<button class="btn" id="add-lib">＋ В библиотеку</button>' : ''}
+      ${remote ? '<button class="btn" id="add-lib">＋ В библиотеку</button>' : '<button class="btn" id="remove-lib">Удалить</button>'}
       <button class="btn accent" id="download-all">⬇ Скачать всё</button></div>
     <div class="detail-head">
       <img class="detail-cover" src="${esc(baseUrl(cover))}" alt="" onerror="this.style.visibility='hidden'">
@@ -404,7 +352,7 @@ function renderDetail(data, coverOverride, remote=false){
     <div id="chapters">${state.chapters.map((c,i)=>`
       <div class="chapter" data-id="${esc(c.id)}"><div class="num">${i+1}</div>
       <div class="name">${esc(c.name)}</div>
-      <button class="dl" data-dl="${esc(c.id)}" title="Скачать офлайн">⬇</button>
+      <button class="dl ${c.downloaded?'done':''}" data-dl="${esc(c.id)}" title="${c.downloaded?'Скачано на телефон':'Скачать на телефон'}">${c.downloaded?'✓':'⬇'}</button>
       <div class="arrow">›</div></div>`).join('')}</div>`;
   $('back-lib').onclick = () => {
     if(state.tab === 'sources'){ show('sources'); if(state.activeSource) openSource(state.activeSource); }
@@ -412,25 +360,34 @@ function renderDetail(data, coverOverride, remote=false){
   };
   $('download-all').onclick = () => downloadAll();
   if(remote && $('add-lib')) $('add-lib').onclick = () => addToLibrary();
+  if(!remote && $('remove-lib')) $('remove-lib').onclick = () => removeFromLibrary(m.id);
   document.querySelectorAll('.chapter').forEach(el => el.onclick = () => openChapter(el.dataset.id));
-  document.querySelectorAll('.dl').forEach(el => el.onclick = (event) => {
+  document.querySelectorAll('.dl').forEach(el => el.onclick = async (event) => {
     event.stopPropagation();
-    saveOffline(el.dataset.dl);
+    const ok = await saveOffline(el.dataset.dl);
+    if(ok){
+      el.textContent = '✓';
+      el.classList.add('done');
+      el.title = 'Скачано на телефон';
+    }
   });
 }
 async function openManga(id){
-  show('detail'); state.readerBack='detail'; state.remoteCover=''; $('detail').innerHTML = '<div class="status">Открываю…</div>';
+  show('detail'); state.readerBack='detail'; state.remoteCover=''; state.remoteCoverRaw=''; $('detail').innerHTML = '<div class="status">Открываю…</div>';
   try{
     const data = await api('/api/manga/'+encodeURIComponent(id));
     renderDetail(data, null);
   }catch(e){ $('detail').innerHTML = `<div class="toolbar"><button class="btn" onclick="openTab('library')">← Назад</button></div><div class="empty">${esc(e.message)}</div>`; }
 }
 async function openRemote(item){
-  show('detail'); state.readerBack='detail'; state.remoteCover=item.cover||''; $('detail').innerHTML = '<div class="status">Сервер ищет главы…</div>';
+  show('detail'); state.readerBack='detail';
+  state.remoteCover = item.cover||'';
+  state.remoteCoverRaw = item.coverRaw || item.cover || '';
+  $('detail').innerHTML = '<div class="status">Загружаю главы…</div>';
   const params = new URLSearchParams({
     source: item.sourceId||'', id: item.id||'', url: item.url||'',
     title: item.title||'', kind: item.kind||'MANGA', format: item.format||'UNKNOWN',
-    cover: item.cover||''
+    cover: state.remoteCoverRaw
   });
   try{
     const data = await api('/api/open?'+params.toString());
@@ -445,7 +402,7 @@ async function addToLibrary(){
   const params = new URLSearchParams({
     source: m.sourceId||'', id: m.id||'', url: m.url||'',
     title: m.title||'', kind: m.kind||'MANGA', format: m.format||'UNKNOWN',
-    cover: state.remoteCover||''
+    cover: state.remoteCoverRaw || ''
   });
   try{
     const data = await api('/api/add?'+params.toString());
@@ -458,47 +415,49 @@ async function addToLibrary(){
     toast('Не удалось добавить: '+e.message);
   }
 }
-async function openChapter(id){
-  state.readerBack = 'detail';
+async function removeFromLibrary(id){
+  if(!window.confirm('Удалить тайтл и скачанные главы с телефона?')) return;
+  try{
+    await api('/api/remove?id='+encodeURIComponent(id));
+    state.library = [];
+    toast('Удалено из библиотеки');
+    openTab('library');
+  }catch(e){ toast('Не удалось удалить: '+e.message); }
+}
+async function openChapter(id, back='detail'){
+  state.readerBack = back;
   show('reader');
   $('reader').innerHTML = `<div class="reader-top"><button id="reader-back">←</button><div class="title">Глава</div><button id="font-minus">A−</button><button id="font-plus">A+</button></div><div class="reader-body"><div class="status">Загружаю главу…</div></div>`;
-  $('reader-back').onclick = () => { show('detail'); };
+  $('reader-back').onclick = () => {
+    if(state.readerBack === 'offline') loadOffline(); else show('detail');
+  };
   applyFont();
   try{
     const data = await api('/api/chapter/'+encodeURIComponent(id));
     state.chapter = data;
-    renderChapter(data, id, null);
+    renderChapter(data, id);
     restoreProgress();
     appendReaderNav(id);
   }catch(e){
-    const offline = await offlineGet(id).catch(()=>null);
-    if(offline && offline.data){
-      openOffline(offline, e.message);
-    }else{
-      $('reader').innerHTML = `<div class="reader-top"><button id="reader-back">←</button><div class="title">Глава</div></div><div class="empty">${esc(e.message)}<br><br>Сервер не смог загрузить главу. Проверь источник и интернет на компьютере.<br>Или скачай её заранее кнопкой ⬇.</div>`;
-      $('reader-back').onclick = () => { show('detail'); };
-    }
+    $('reader').innerHTML = `<div class="reader-top"><button id="reader-back">←</button><div class="title">Глава</div></div><div class="empty">${esc(e.message)}<br><br>Не удалось открыть главу. Проверь интернет.<br>Скачанные главы доступны во вкладке «Офлайн».</div>`;
+    $('reader-back').onclick = () => {
+      if(state.readerBack === 'offline') loadOffline(); else show('detail');
+    };
   }
 }
-function openOffline(record, note){
-  state.chapter = record.data;
-  state.manga = { id: record.mangaId || '', title: record.mangaTitle || 'Без названия' };
+function openOffline(item){
+  state.manga = { id: item.mangaId || '', title: item.mangaTitle || 'Без названия' };
   state.chapters = [];
-  state.readerBack = 'offline';
-  show('reader');
-  const urls = (record.images||[]).map(blob => URL.createObjectURL(blob));
-  renderChapter(record.data, record.id, urls);
-  restoreProgress();
-  if(note) toast('Офлайн-глава: ' + note);
+  openChapter(item.id, 'offline');
 }
-function renderChapter(data, id, imageUrls){
+function renderChapter(data, id){
   const title = data.name || (data.kind === 'BOOK' ? 'Книга' : 'Страницы');
   const top = `<div class="reader-top"><button id="reader-back">←</button><div class="title">${esc(title)}</div>
-    <button id="save-offline" title="Скачать офлайн">⬇</button>
+    <button id="save-offline" title="Скачать на телефон">⬇</button>
     <button id="font-minus">A−</button><button id="font-plus">A+</button></div>`;
   if(data.kind === 'MANGA'){
     const imgs = Array.from({length:data.pageCount},(_,i)=>{
-      const src = imageUrls ? imageUrls[i] : `/api/page/${encodeURIComponent(id)}/${i}`;
+      const src = `/api/page/${encodeURIComponent(id)}/${i}`;
       return `<img loading="lazy" src="${esc(baseUrl(src))}" alt="Страница ${i+1}">`;
     }).join('');
     $('reader').innerHTML = `${top}<div class="manga-reader">${imgs}</div>`;
@@ -515,7 +474,12 @@ function renderChapter(data, id, imageUrls){
   };
   $('font-minus').onclick = () => { state.fontSize=Math.max(14,state.fontSize-1); applyFont(); };
   $('font-plus').onclick = () => { state.fontSize=Math.min(30,state.fontSize+1); applyFont(); };
-  $('save-offline').onclick = () => saveOffline(id);
+  $('save-offline').onclick = async () => {
+    const button = $('save-offline');
+    if(button){ button.disabled = true; }
+    const ok = await saveOffline(id);
+    if(button){ button.disabled = false; if(ok) button.textContent = '✓'; }
+  };
   applyFont();
 }
 function applyFont(){ document.documentElement.style.setProperty('--reader-size', state.fontSize+'px'); }

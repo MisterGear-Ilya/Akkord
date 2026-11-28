@@ -10,8 +10,8 @@ android {
         applicationId = "dev.akkord.mobile"
         minSdk = 24
         targetSdk = 35
-        versionCode = 53
-        versionName = "5.2"
+        versionCode = 60
+        versionName = "6.0"
     }
 
     buildTypes {
@@ -23,6 +23,12 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
     }
+}
+
+dependencies {
+    implementation("org.jsoup:jsoup:1.18.1")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.3")
 }
 
