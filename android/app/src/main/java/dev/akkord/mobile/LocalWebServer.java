@@ -674,7 +674,7 @@ final class LocalWebServer {
         } catch (Exception error) {
             try {
                 result.put("ok", false);
-                result.put("error", friendly(error));
+                result.put("error", aiError(error));
             } catch (Exception ignored) {
             }
             return result;
@@ -707,7 +707,7 @@ final class LocalWebServer {
         } catch (Exception error) {
             try {
                 result.put("ok", false);
-                result.put("error", friendly(error));
+                result.put("error", aiError(error));
             } catch (Exception ignored) {
             }
             return result;
@@ -717,8 +717,20 @@ final class LocalWebServer {
     private static Map<String, String> jsonHeaders() {
         Map<String, String> headers = new HashMap<>();
         headers.put("Accept", "application/json");
-        headers.put("User-Agent", "Akkord-Mobile/6.0");
+        headers.put("User-Agent", "Akkord-Mobile/6.1");
         return headers;
+    }
+
+    private static String aiError(Exception error) {
+        String message = friendly(error);
+        if (message.contains("404")) {
+            return "Компьютер не знает запрос ИИ. Обнови Akkord на компьютере.";
+        }
+        if (message.contains("Connection refused") || message.contains("Failed to connect")
+                || message.contains("ECONNREFUSED")) {
+            return "Компьютер не отвечает. Проверь адрес и Wi-Fi.";
+        }
+        return message;
     }
 
     private JSONArray titlesJson(List<PhoneModels.Title> titles) throws Exception {

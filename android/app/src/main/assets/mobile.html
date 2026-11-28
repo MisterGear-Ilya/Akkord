@@ -253,7 +253,7 @@ function renderAi(){
       <button class="btn accent" id="ai-ask">Спросить ИИ</button>
       <button class="btn" id="ai-clear">Очистить</button>
     </div>
-    <div class="ai-answer" id="ai-answer">${state.aiAnswer||''}</div>`;
+    <div class="ai-answer" id="ai-answer">${esc(state.aiAnswer||'')}</div>`;
   $('ai-save').onclick = saveAiServer;
   $('ai-test').onclick = checkAi;
   $('ai-ask').onclick = askAi;
