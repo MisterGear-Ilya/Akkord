@@ -43,6 +43,7 @@ import java.util.concurrent.TimeUnit;
 final class LocalWebServer {
     private final Context context;
     private final PhoneStore store;
+    private final PhoneSettings settings;
     private final Sources sources;
     private final File downloadsDir;
     private final File pagesCacheDir;
@@ -63,6 +64,7 @@ final class LocalWebServer {
     LocalWebServer(Context context) {
         this.context = context;
         this.store = new PhoneStore(context);
+        this.settings = new PhoneSettings(context);
         this.sources = new Sources(context);
         this.downloadsDir = new File(context.getFilesDir(), "downloads");
         this.pagesCacheDir = new File(context.getCacheDir(), "pages");
@@ -112,43 +114,94 @@ final class LocalWebServer {
     private void handle(Socket client) {
         try {
             client.setSoTimeout(30_000);
-            BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8));
-            String requestLine = reader.readLine();
-            if (requestLine == null) return;
-            String line;
-            while ((line = reader.readLine()) != null && !line.isEmpty()) {
-                // Заголовки не нужны, тело у GET-запросов отсутствует.
-            }
-            String[] parts = requestLine.split(" ");
-            String target = parts.length > 1 ? parts[1] : "/mobile.html";
-            String path = target;
-            String rawQuery = "";
-            int queryIndex = target.indexOf('?');
-            if (queryIndex >= 0) {
-                path = target.substring(0, queryIndex);
-                rawQuery = target.substring(queryIndex + 1);
-            }
-            Map<String, String> query = parseQuery(rawQuery);
-            if (path.startsWith("/api/")) {
-                api(client, path, query);
+            RawRequest request = readRequest(client.getInputStream());
+            if (request == null) return;
+            if (request.path.startsWith("/api/")) {
+                api(client, request.path, request.query, request.method, request.body);
             } else {
-                staticAsset(client, path);
+                staticAsset(client, request.path);
             }
         } catch (Exception ignored) {
         }
     }
 
-    private void api(Socket client, String path, Map<String, String> query) throws Exception {
+    private static RawRequest readRequest(InputStream input) throws IOException {
+        ByteArrayOutputStream head = new ByteArrayOutputStream();
+        int read;
+        while ((read = input.read()) != -1) {
+            head.write(read);
+            byte[] bytes = head.toByteArray();
+            int size = bytes.length;
+            if (size >= 4 && bytes[size - 4] == '\r' && bytes[size - 3] == '\n'
+                    && bytes[size - 2] == '\r' && bytes[size - 1] == '\n') break;
+            if (size >= 2 && bytes[size - 2] == '\n' && bytes[size - 1] == '\n') break;
+            if (size > 32_768) break;
+        }
+        if (head.size() == 0) return null;
+        String text = new String(head.toByteArray(), StandardCharsets.UTF_8);
+        String[] lines = text.split("\r?\n");
+        if (lines.length == 0) return null;
+        String[] parts = lines[0].split(" ");
+        if (parts.length < 2) return null;
+        String method = parts[0].toUpperCase();
+        String target = parts[1];
+        Map<String, String> headers = new HashMap<>();
+        for (int i = 1; i < lines.length; i++) {
+            int colon = lines[i].indexOf(':');
+            if (colon <= 0) continue;
+            headers.put(lines[i].substring(0, colon).trim().toLowerCase(),
+                    lines[i].substring(colon + 1).trim());
+        }
+        int length = parseInt(headers.get("content-length"), 0);
+        byte[] body = new byte[Math.max(0, Math.min(length, 2 * 1024 * 1024))];
+        int offset = 0;
+        while (offset < body.length) {
+            int count = input.read(body, offset, body.length - offset);
+            if (count < 0) break;
+            offset += count;
+        }
+        String path = target;
+        String rawQuery = "";
+        int queryIndex = target.indexOf('?');
+        if (queryIndex >= 0) {
+            path = target.substring(0, queryIndex);
+            rawQuery = target.substring(queryIndex + 1);
+        }
+        return new RawRequest(method, path, parseQuery(rawQuery), body);
+    }
+
+    private void api(Socket client, String path, Map<String, String> query, String method, byte[] rawBody) throws Exception {
         try {
             if (path.equals("/api/health")) {
                 JSONObject body = new JSONObject();
                 body.put("ok", true);
                 body.put("local", true);
                 body.put("embedded", true);
-                body.put("version", "6.0");
+                body.put("version", "6.1");
                 body.put("titles", store.titles().size());
                 sendJson(client, 200, body);
+                return;
+            }
+            if (path.equals("/api/settings")) {
+                sendJson(client, 200, settingsJson());
+                return;
+            }
+            if (path.equals("/api/settings/source")) {
+                settings.setSourceEnabled(value(query.get("id")), !"0".equals(value(query.get("enabled"))));
+                sendJson(client, 200, settingsJson());
+                return;
+            }
+            if (path.equals("/api/settings/ai")) {
+                settings.setAiServer(value(query.get("url")));
+                sendJson(client, 200, settingsJson());
+                return;
+            }
+            if (path.equals("/api/ai/status")) {
+                sendJson(client, 200, aiStatus());
+                return;
+            }
+            if (path.equals("/api/ai/chat")) {
+                sendJson(client, 200, aiChat(rawBody));
                 return;
             }
             if (path.equals("/api/library")) {
@@ -164,17 +217,7 @@ final class LocalWebServer {
             if (path.equals("/api/sources")) {
                 JSONArray items = new JSONArray();
                 for (SourceAdapter adapter : sources.all()) {
-                    JSONObject item = new JSONObject();
-                    item.put("id", adapter.id());
-                    item.put("name", adapter.name());
-                    item.put("lang", adapter.lang());
-                    item.put("description", adapter.description());
-                    item.put("online", true);
-                    JSONArray kinds = new JSONArray();
-                    boolean book = adapter.id().startsWith("gutenberg") || adapter.id().startsWith("wikisource");
-                    kinds.put(book ? "BOOK" : "MANGA");
-                    item.put("kinds", kinds);
-                    items.put(item);
+                    items.put(sourceJson(adapter));
                 }
                 JSONObject body = new JSONObject();
                 body.put("items", items);
@@ -185,6 +228,10 @@ final class LocalWebServer {
                 SourceAdapter adapter = sources.byId(query.get("source"));
                 if (adapter == null) {
                     sendJson(client, 404, error("Источник не найден"));
+                    return;
+                }
+                if (!settings.sourceEnabled(adapter.id())) {
+                    sendJson(client, 403, error("Источник выключен. Включи его в настройках источников."));
                     return;
                 }
                 int page = parseInt(query.get("page"), 0);
@@ -203,6 +250,10 @@ final class LocalWebServer {
                     return;
                 }
                 SourceAdapter only = sources.byId(query.get("source"));
+                if (only != null && !settings.sourceEnabled(only.id())) {
+                    sendJson(client, 403, error("Источник выключен"));
+                    return;
+                }
                 SearchResult result = search(text, only);
                 JSONObject body = new JSONObject();
                 body.put("items", titlesJson(result.items));
@@ -547,7 +598,15 @@ final class LocalWebServer {
     }
 
     private SearchResult search(String text, SourceAdapter only) {
-        List<SourceAdapter> adapters = only == null ? sources.all() : Collections.singletonList(only);
+        List<SourceAdapter> adapters;
+        if (only == null) {
+            adapters = new ArrayList<>();
+            for (SourceAdapter adapter : sources.all()) {
+                if (settings.sourceEnabled(adapter.id())) adapters.add(adapter);
+            }
+        } else {
+            adapters = Collections.singletonList(only);
+        }
         List<PhoneModels.Title> items = new ArrayList<>();
         List<String> errors = new ArrayList<>();
         ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, adapters.size()));
@@ -573,6 +632,93 @@ final class LocalWebServer {
             if (title != null && title.id != null && !title.id.isEmpty()) unique.putIfAbsent(title.id, title);
         }
         return new SearchResult(new ArrayList<>(unique.values()), errors);
+    }
+
+    private JSONObject sourceJson(SourceAdapter adapter) throws Exception {
+        JSONObject item = new JSONObject();
+        item.put("id", adapter.id());
+        item.put("name", adapter.name());
+        item.put("lang", adapter.lang());
+        item.put("description", adapter.description());
+        item.put("online", true);
+        item.put("enabled", settings.sourceEnabled(adapter.id()));
+        JSONArray kinds = new JSONArray();
+        boolean book = adapter.id().startsWith("gutenberg") || adapter.id().startsWith("wikisource");
+        kinds.put(book ? "BOOK" : "MANGA");
+        item.put("kinds", kinds);
+        return item;
+    }
+
+    private JSONObject settingsJson() throws Exception {
+        JSONObject body = new JSONObject();
+        JSONArray items = new JSONArray();
+        for (SourceAdapter adapter : sources.all()) items.put(sourceJson(adapter));
+        body.put("sources", items);
+        body.put("aiServer", settings.aiServer());
+        return body;
+    }
+
+    private JSONObject aiStatus() {
+        JSONObject result = new JSONObject();
+        try {
+            String server = settings.aiServer();
+            if (server.isEmpty()) {
+                result.put("ok", false);
+                result.put("error", "Укажи адрес компьютера с Akkord");
+                return result;
+            }
+            String body = HttpText.get(server + "/api/ai/status", jsonHeaders());
+            JSONObject remote = new JSONObject(body);
+            remote.put("server", server);
+            return remote;
+        } catch (Exception error) {
+            try {
+                result.put("ok", false);
+                result.put("error", friendly(error));
+            } catch (Exception ignored) {
+            }
+            return result;
+        }
+    }
+
+    private JSONObject aiChat(byte[] rawBody) {
+        JSONObject result = new JSONObject();
+        try {
+            String server = settings.aiServer();
+            if (server.isEmpty()) {
+                result.put("ok", false);
+                result.put("error", "Сначала укажи адрес компьютера с Akkord");
+                return result;
+            }
+            JSONObject request = new JSONObject(new String(rawBody, StandardCharsets.UTF_8));
+            String question = request.optString("q").trim();
+            if (question.isEmpty()) {
+                result.put("ok", false);
+                result.put("error", "Пустой вопрос");
+                return result;
+            }
+            String context = request.optString("context");
+            if (context.length() > 12_000) context = context.substring(0, 12_000);
+            JSONObject payload = new JSONObject();
+            payload.put("q", question);
+            payload.put("context", context);
+            String body = HttpText.postJson(server + "/api/ai/chat", payload.toString(), jsonHeaders());
+            return new JSONObject(body);
+        } catch (Exception error) {
+            try {
+                result.put("ok", false);
+                result.put("error", friendly(error));
+            } catch (Exception ignored) {
+            }
+            return result;
+        }
+    }
+
+    private static Map<String, String> jsonHeaders() {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Accept", "application/json");
+        headers.put("User-Agent", "Akkord-Mobile/6.0");
+        return headers;
     }
 
     private JSONArray titlesJson(List<PhoneModels.Title> titles) throws Exception {
@@ -829,6 +975,20 @@ final class LocalWebServer {
         if (thread != null) thread.interrupt();
         thread = null;
         connections.shutdownNow();
+    }
+
+    private static final class RawRequest {
+        final String method;
+        final String path;
+        final Map<String, String> query;
+        final byte[] body;
+
+        RawRequest(String method, String path, Map<String, String> query, byte[] body) {
+            this.method = method;
+            this.path = path;
+            this.query = query;
+            this.body = body;
+        }
     }
 
     private static final class RemoteTitle {

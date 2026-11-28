@@ -1,5 +1,8 @@
 package dev.akkord.data
 
+import dev.akkord.audio.AiRuntime
+import dev.akkord.audio.LocalAiMoodAnalyzer
+import dev.akkord.audio.OpenCodeCliClient
 import dev.akkord.core.Chapter
 import dev.akkord.core.ChapterPayload
 import dev.akkord.core.ContentKind
@@ -16,11 +19,15 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -91,9 +98,14 @@ class MobileServer(
                 path == "/health" -> sendJson(exchange, 200, buildJsonObject {
                     put("ok", true)
                     put("embedded", true)
-                    put("version", "5.2")
+                    put("version", "6.0")
                     put("mobile", status.value)
                 })
+                path == "/api/ai/status" -> sendJson(exchange, 200, aiStatus())
+                path == "/api/ai/chat" -> {
+                    val raw = exchange.requestBody.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    sendJson(exchange, 200, aiChat(raw))
+                }
                 path == "/api/library" -> sendJson(exchange, 200, buildJsonObject {
                     put("items", libraryItems())
                 })
@@ -380,6 +392,67 @@ class MobileServer(
         exchange.responseHeaders.set("Cache-Control", "no-store")
         exchange.sendResponseHeaders(code, bytes.size.toLong())
         exchange.responseBody.use { it.write(bytes) }
+    }
+
+    private fun aiStatus(): JsonElement {
+        val backend = AiRuntime.backend
+        val cli = runCatching { OpenCodeCliClient.detect(repo.settings.opencodeCliPath) }.getOrNull()
+        val ready = when (backend) {
+            AiBackend.OPENCODE_CLI -> cli != null
+            AiBackend.OPENCODE -> true
+            AiBackend.OLLAMA -> true
+        }
+        return buildJsonObject {
+            put("ok", true)
+            put("ready", ready)
+            put("backend", backend.name)
+            put("cli", cli != null)
+            put("endpoint", repo.settings.aiEndpoint)
+            put("model", repo.settings.aiModel)
+            put("opencodeModel", repo.settings.opencodeModel)
+            put("message", when {
+                backend == AiBackend.OPENCODE_CLI && cli == null ->
+                    "OpenCode CLI не найден. Установи OpenCode на компьютере."
+                backend == AiBackend.OPENCODE_CLI -> "OpenCode CLI готов."
+                backend == AiBackend.OPENCODE -> "OpenCode HTTP endpoint выбран."
+                else -> "Ollama выбран."
+            })
+        }
+    }
+
+    private fun aiChat(raw: String): JsonElement {
+        val root = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
+        val question = root?.get("q")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val context = root?.get("context")?.jsonPrimitive?.contentOrNull.orEmpty().take(12_000)
+        if (question.isBlank()) return error("Пустой вопрос")
+        val prompt = buildString {
+            appendLine("Ты помощник по чтению в приложении Akkord.")
+            appendLine("Отвечай по-русски, кратко и по делу. Не выдумывай факты.")
+            appendLine()
+            appendLine("Вопрос: $question")
+            if (context.isNotBlank()) {
+                appendLine()
+                appendLine("Контекст книги или главы:")
+                appendLine(context)
+            }
+        }.trim()
+        val completion = runCatching {
+            runBlocking {
+                LocalAiMoodAnalyzer.completeTextDetailed(
+                    prompt = prompt,
+                    endpoint = repo.settings.aiEndpoint,
+                    model = repo.settings.aiModel,
+                    system = "Ты литературный помощник. Отвечай на русском языке.",
+                    maxChars = 4000,
+                )
+            }
+        }.getOrNull()
+        return buildJsonObject {
+            put("ok", completion != null)
+            put("text", completion?.text.orEmpty())
+            put("model", completion?.model ?: LocalAiMoodAnalyzer.lastUsedModel.orEmpty())
+            put("error", if (completion == null) LocalAiMoodAnalyzer.lastError ?: "ИИ не ответил" else "")
+        }
     }
 
     private fun error(message: String) = buildJsonObject { put("error", message) }

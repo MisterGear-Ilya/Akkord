@@ -3,6 +3,7 @@ package dev.akkord.mobile;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -38,24 +39,46 @@ final class HttpText {
     static byte[] bytes(String url, Map<String, String> headers, int limit) throws IOException {
         HttpURLConnection connection = open(url, headers);
         try {
-            int status = connection.getResponseCode();
-            if (status < 200 || status >= 300) {
-                String body = "";
-                InputStream error = connection.getErrorStream();
-                if (error != null) {
-                    try (InputStream input = error) {
-                        body = new String(readLimited(input, 2048), StandardCharsets.UTF_8);
-                    }
-                }
-                throw new IOException("HTTP " + status + ": " + body.replaceAll("\\s+", " ").trim());
-            }
-            long declared = connection.getContentLengthLong();
-            if (declared > limit) throw new IOException("Ответ слишком большой");
-            try (InputStream input = connection.getInputStream()) {
-                return readLimited(input, limit);
-            }
+            return readResponse(connection, limit);
         } finally {
             connection.disconnect();
+        }
+    }
+
+    static String postJson(String url, String json, Map<String, String> headers) throws IOException {
+        HttpURLConnection connection = open(url, headers);
+        try {
+            connection.setRequestMethod("POST");
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            byte[] payload = (json == null ? "{}" : json).getBytes(StandardCharsets.UTF_8);
+            connection.setFixedLengthStreamingMode(payload.length);
+            try (OutputStream output = connection.getOutputStream()) {
+                output.write(payload);
+            }
+            byte[] bytes = readResponse(connection, 4 * 1024 * 1024);
+            return new String(bytes, StandardCharsets.UTF_8);
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private static byte[] readResponse(HttpURLConnection connection, int limit) throws IOException {
+        int status = connection.getResponseCode();
+        if (status < 200 || status >= 300) {
+            String body = "";
+            InputStream error = connection.getErrorStream();
+            if (error != null) {
+                try (InputStream input = error) {
+                    body = new String(readLimited(input, 2048), StandardCharsets.UTF_8);
+                }
+            }
+            throw new IOException("HTTP " + status + ": " + body.replaceAll("\\s+", " ").trim());
+        }
+        long declared = connection.getContentLengthLong();
+        if (declared > limit) throw new IOException("Ответ слишком большой");
+        try (InputStream input = connection.getInputStream()) {
+            return readLimited(input, limit);
         }
     }
 

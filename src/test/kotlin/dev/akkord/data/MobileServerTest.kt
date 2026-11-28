@@ -52,10 +52,43 @@ class MobileServerTest {
         }
     }
 
+    @Test
+    fun `serves ai status for phone assistant`() {
+        val repo = Repository(Store(dir))
+        val localServer = MobileServer(repo, port = 8799)
+        localServer.start()
+        try {
+            val status = get("http://127.0.0.1:8799/api/ai/status")
+            assertTrue(status.contains("\"ok\":true"), "AI status should answer")
+            assertTrue(status.contains("\"backend\""), "AI status should describe backend")
+            if (status.contains("\"ready\":true")) {
+                val reply = postJson(
+                    "http://127.0.0.1:8799/api/ai/chat",
+                    """{"q":"Ответь одним словом: OK","context":""}""",
+                )
+                assertTrue(reply.contains("\"ok\":true"), "AI chat should answer: $reply")
+                assertTrue(reply.contains("\"text\":\"OK\""), "AI chat should return OK: $reply")
+            }
+        } finally {
+            localServer.stop()
+        }
+    }
+
     private fun get(url: String): String {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 5000
         connection.readTimeout = 5000
+        return connection.inputStream.bufferedReader().use { it.readText() }
+    }
+
+    private fun postJson(url: String, json: String): String {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.connectTimeout = 5000
+        connection.readTimeout = 240_000
+        connection.requestMethod = "POST"
+        connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        connection.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
         return connection.inputStream.bufferedReader().use { it.readText() }
     }
 }

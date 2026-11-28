@@ -24,8 +24,8 @@ header{position:sticky;top:0;z-index:20;padding:calc(12px + var(--safe-top)) 16p
 .logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;color:#160f1b;font-weight:900;font-size:18px}
 .brand h1{font-size:18px;margin:0;letter-spacing:.2px}
 .brand p{margin:1px 0 0;color:var(--dim);font-size:11px}
-.tabs{display:flex;gap:6px;margin-top:10px}
-.tab{flex:1;padding:9px 4px;border-radius:9px;border:1px solid var(--border);background:var(--surface);color:var(--dim);font-size:12px;font-weight:600}
+.tabs{display:flex;gap:5px;margin-top:10px}
+.tab{flex:1;padding:9px 2px;border-radius:9px;border:1px solid var(--border);background:var(--surface);color:var(--dim);font-size:11px;font-weight:600}
 .tab.active{background:linear-gradient(135deg,rgba(255,143,190,.22),rgba(114,214,208,.16));color:var(--text);border-color:rgba(255,143,190,.5)}
 .tab .badge{display:inline-block;min-width:16px;padding:0 4px;border-radius:8px;background:var(--accent);color:#1b1018;font-size:10px;line-height:16px;margin-left:3px}
 .search{margin-top:9px}
@@ -101,6 +101,18 @@ body.reading main{padding-bottom:0}
 .offline-item .sub{font-size:11px;color:var(--dim);margin-top:3px}
 .offline-item .del{width:34px;height:32px;border-radius:9px;border:1px solid var(--border);background:var(--surface2);color:var(--accent);flex:none}
 .section-title{font-size:19px;margin:2px 0 12px}
+.ai-card{border:1px solid var(--border);border-radius:12px;background:var(--surface);padding:12px;margin-bottom:12px}
+.ai-card .label{font-size:12px;color:var(--dim);margin-bottom:6px}
+.ai-card input{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:14px;outline:none}
+.ai-card input:focus{border-color:var(--accent)}
+.ai-question{width:100%;min-height:96px;resize:vertical;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:15px;line-height:1.45;outline:none;font-family:inherit}
+.ai-question:focus{border-color:var(--accent)}
+.ai-answer{border:1px solid var(--border);border-radius:12px;background:var(--surface);padding:14px;margin-top:12px;font-size:15px;line-height:1.6;white-space:pre-wrap;color:#eee8f2}
+.ai-answer:empty{display:none}
+.ai-answer .error{color:#ff9f9f}
+.source.off{opacity:.55}
+.source .toggle{width:46px;height:30px;border-radius:9px;border:1px solid var(--border);background:var(--surface2);color:var(--accent2);font-size:11px;flex:none}
+.source.off .toggle{color:var(--dim)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -112,6 +124,7 @@ body.reading main{padding-bottom:0}
     <button class="tab active" data-tab="library">Библиотека</button>
     <button class="tab" data-tab="sources">Источники</button>
     <button class="tab" data-tab="offline">Офлайн<span class="badge hidden" id="dl-count"></span></button>
+    <button class="tab" data-tab="ai">ИИ</button>
   </div>
   <div class="search" id="search-wrap"><input id="search" type="search" placeholder="Поиск по библиотеке и источникам" autocomplete="off"></div>
 </header>
@@ -119,6 +132,7 @@ body.reading main{padding-bottom:0}
   <section id="library"><div class="status" id="lib-status">Загружаю библиотеку…</div><div class="grid" id="grid"></div></section>
   <section id="sources" class="hidden"></section>
   <section id="offline" class="hidden"></section>
+  <section id="ai" class="hidden"></section>
   <section id="detail" class="hidden"></section>
   <section id="reader" class="hidden"></section>
 </main>
@@ -129,7 +143,8 @@ const $ = (id) => document.getElementById(id);
 const SERVER = (new URLSearchParams(location.search).get('server') || '').replace(/\/+$/, '');
 const baseUrl = (path) => !path ? path : (/^(https?:|blob:|data:|file:)/.test(path) ? path : (SERVER ? SERVER + path : path));
 const state = { items: [], library: [], sources: [], manga: null, chapters: [], chapter: null,
-  fontSize: 19, activeSource: null, tab: 'library', readerBack: 'detail', remoteCover: '', remoteCoverRaw: '' };
+  fontSize: 19, activeSource: null, tab: 'library', readerBack: 'detail', remoteCover: '', remoteCoverRaw: '',
+  aiServer: '', aiQuestion: '', aiAnswer: '', aiAutoAsk: false };
 const toast = (text) => { const t=$('toast'); t.textContent=text; t.classList.add('show'); clearTimeout(t._timer); t._timer=setTimeout(()=>t.classList.remove('show'),2200); };
 const esc = (s='') => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function api(url){
@@ -207,11 +222,128 @@ async function loadOffline(){
   });
 }
 
+/* ---------- ИИ через компьютер ---------- */
+function aiContext(){
+  const manga = state.manga?.title || '';
+  const chapter = state.chapter?.name || '';
+  const parts = [];
+  if(manga) parts.push('Произведение: '+manga);
+  if(chapter) parts.push('Глава: '+chapter);
+  if(state.chapter?.blocks?.length){
+    const text = state.chapter.blocks.map(b=>b.text||'').join('\n').trim();
+    parts.push('Текст главы:\n'+text.slice(0,12000));
+  }
+  return parts.join('\n\n');
+}
+function renderAi(){
+  $('ai').innerHTML = `
+    <h2 class="section-title">ИИ через компьютер</h2>
+    <div class="ai-card">
+      <div class="label">Адрес Akkord на компьютере</div>
+      <input id="ai-server" type="url" placeholder="http://192.168.1.42:8787" value="${esc(state.aiServer||'')}">
+      <div class="status" style="padding-top:6px">Адрес показан на компьютере: Настройки → Данные → Телефон.</div>
+      <div class="toolbar" style="margin-top:10px;margin-bottom:0">
+        <button class="btn accent" id="ai-save">Сохранить</button>
+        <button class="btn" id="ai-test">Проверить</button>
+      </div>
+      <div class="status" id="ai-status">${state.aiServer ? 'Проверяю связь…' : 'Компьютер не указан.'}</div>
+    </div>
+    <textarea class="ai-question" id="ai-question" placeholder="Спроси о книге или главе…">${esc(state.aiQuestion||'')}</textarea>
+    <div class="toolbar">
+      <button class="btn accent" id="ai-ask">Спросить ИИ</button>
+      <button class="btn" id="ai-clear">Очистить</button>
+    </div>
+    <div class="ai-answer" id="ai-answer">${state.aiAnswer||''}</div>`;
+  $('ai-save').onclick = saveAiServer;
+  $('ai-test').onclick = checkAi;
+  $('ai-ask').onclick = askAi;
+  $('ai-clear').onclick = () => {
+    state.aiQuestion = ''; state.aiAnswer = '';
+    $('ai-question').value = ''; $('ai-answer').innerHTML = '';
+  };
+  $('ai-question').oninput = (event) => { state.aiQuestion = event.target.value; };
+}
+async function loadAi(){
+  show('ai');
+  try{
+    const data = await api('/api/settings');
+    state.aiServer = data.aiServer || '';
+  }catch(e){}
+  renderAi();
+  if(state.aiServer) checkAi();
+  if(state.aiAutoAsk){
+    state.aiAutoAsk = false;
+    setTimeout(() => askAi(), 120);
+  }
+}
+async function saveAiServer(){
+  const value = $('ai-server').value.trim();
+  try{
+    const data = await api('/api/settings/ai?url='+encodeURIComponent(value));
+    state.aiServer = data.aiServer || '';
+    toast('Адрес компьютера сохранён');
+    checkAi();
+  }catch(e){ toast('Не удалось сохранить: '+e.message); }
+}
+async function checkAi(){
+  const status = $('ai-status');
+  if(status) status.textContent = 'Проверяю связь…';
+  try{
+    const data = await api('/api/ai/status');
+    if(!status) return;
+    if(data.ready){
+      status.textContent = `Готово · ${data.backend||'ИИ'}${data.message ? ' · '+data.message : ''}`;
+    }else{
+      status.textContent = `${data.message || data.error || 'ИИ не готов'}`;
+    }
+  }catch(e){
+    if(status) status.textContent = 'ПК не ответил: '+e.message;
+  }
+}
+async function askAi(){
+  const box = $('ai-question');
+  const answer = $('ai-answer');
+  const question = (box ? box.value : state.aiQuestion || '').trim();
+  if(!question){ toast('Напиши вопрос'); return; }
+  state.aiQuestion = question;
+  if(answer) answer.innerHTML = '<div class="status">Думаю… Компьютер обрабатывает запрос.</div>';
+  try{
+    const response = await fetch('/api/ai/chat', {
+      method:'POST',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body: JSON.stringify({q: question, context: aiContext()})
+    });
+    const data = await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(data.error || ('HTTP '+response.status));
+    if(data.ok && data.text){
+      state.aiAnswer = data.text;
+      if(answer) answer.textContent = data.text;
+      if(data.model) toast('Ответ: '+data.model);
+    }else{
+      const error = data.error || 'ИИ не ответил';
+      state.aiAnswer = 'Ошибка: '+error;
+      if(answer) answer.innerHTML = `<span class="error">${esc(error)}</span>`;
+    }
+  }catch(e){
+    state.aiAnswer = 'Ошибка: '+e.message;
+    if(answer) answer.innerHTML = `<span class="error">${esc(e.message)}</span>`;
+  }
+}
+function openAiForChapter(){
+  if(!state.aiQuestion){
+    state.aiQuestion = state.chapter?.kind === 'BOOK'
+      ? 'Объясни смысл этой главы и назови главную мысль. Ответь кратко.'
+      : 'Расскажи, о чём этот тайтл и эта глава, и что важно понять читателю.';
+  }
+  state.aiAutoAsk = true;
+  openTab('ai');
+}
+
 /* ---------- навигация ---------- */
 function show(which){
-  for(const id of ['library','detail','reader','sources','offline']) $(id).classList.toggle('hidden', id!==which);
+  for(const id of ['library','detail','reader','sources','offline','ai']) $(id).classList.toggle('hidden', id!==which);
   $('tabs').classList.toggle('hidden', which==='reader');
-  $('search-wrap').classList.toggle('hidden', which==='reader' || which==='offline' || which==='detail');
+  $('search-wrap').classList.toggle('hidden', which==='reader' || which==='offline' || which==='detail' || which==='ai');
   document.body.classList.toggle('reading', which==='reader');
   document.querySelectorAll('.tab').forEach(tab => tab.classList.toggle('active', tab.dataset.tab === which));
   const root=$(which);
@@ -231,6 +363,8 @@ function openTab(name){
     if(state.activeSource) openSource(state.activeSource); else loadSources();
   }else if(name === 'offline'){
     loadOffline();
+  }else if(name === 'ai'){
+    loadAi();
   }
 }
 document.querySelectorAll('.tab').forEach(tab => tab.onclick = () => openTab(tab.dataset.tab));
@@ -301,21 +435,40 @@ async function loadSources(){
     const data = await api('/api/sources');
     state.sources = data.items || [];
     if(!state.sources.length){
-      $('src-status').textContent = 'На компьютере не включено ни одного источника.';
+      $('src-status').textContent = 'Источники не найдены.';
       return;
     }
-    $('src-status').textContent = `Источников: ${state.sources.length}`;
-    $('sources').innerHTML = `<h2 class="section-title">Источники</h2><div class="status">Источников: ${state.sources.length}</div>` +
+    const enabledCount = state.sources.filter(s=>s.enabled).length;
+    $('sources').innerHTML = `<h2 class="section-title">Источники</h2>
+      <div class="status">Включено: ${enabledCount} из ${state.sources.length}. Нажми «Выкл», чтобы скрыть источник из поиска.</div>` +
       state.sources.map((s,i)=>`
-        <div class="source" data-source="${i}">
-          <div class="dot ${s.online?'':'off'}"></div>
+        <div class="source ${s.enabled?'':'off'}" data-source="${i}">
+          <div class="dot ${s.enabled?'':'off'}"></div>
           <div class="meta"><div class="name">${esc(s.name)}</div><div class="desc">${esc(s.description||'')}</div></div>
+          <button class="toggle" data-toggle="${i}" title="${s.enabled?'Выключить':'Включить'}">${s.enabled?'Вкл':'Выкл'}</button>
           <div class="arrow">›</div>
         </div>`).join('');
-    document.querySelectorAll('.source').forEach(el => el.onclick = () => openSource(state.sources[Number(el.dataset.source)]));
+    document.querySelectorAll('.source').forEach(el => el.onclick = () => {
+      const source = state.sources[Number(el.dataset.source)];
+      if(!source) return;
+      if(source.enabled) openSource(source);
+      else toggleSource(source);
+    });
+    document.querySelectorAll('.toggle').forEach(el => el.onclick = (event) => {
+      event.stopPropagation();
+      const source = state.sources[Number(el.dataset.toggle)];
+      if(source) toggleSource(source);
+    });
   }catch(e){
     $('src-status').textContent = 'Источники не ответили: ' + e.message;
   }
+}
+async function toggleSource(source){
+  try{
+    await api(`/api/settings/source?id=${encodeURIComponent(source.id)}&enabled=${source.enabled?0:1}`);
+    toast(source.enabled ? `Источник «${source.name}» выключен` : `Источник «${source.name}» включён`);
+    loadSources();
+  }catch(e){ toast('Не удалось сохранить: '+e.message); }
 }
 async function openSource(source){
   state.activeSource = source;
@@ -453,6 +606,8 @@ function openOffline(item){
 function renderChapter(data, id){
   const title = data.name || (data.kind === 'BOOK' ? 'Книга' : 'Страницы');
   const top = `<div class="reader-top"><button id="reader-back">←</button><div class="title">${esc(title)}</div>
+    <button id="ai-chapter" title="Спросить ИИ">ИИ</button>
+    <button id="music-btn" title="Музыка">${musicOn?'♫':'♪'}</button>
     <button id="save-offline" title="Скачать на телефон">⬇</button>
     <button id="font-minus">A−</button><button id="font-plus">A+</button></div>`;
   if(data.kind === 'MANGA'){
@@ -474,6 +629,8 @@ function renderChapter(data, id){
   };
   $('font-minus').onclick = () => { state.fontSize=Math.max(14,state.fontSize-1); applyFont(); };
   $('font-plus').onclick = () => { state.fontSize=Math.min(30,state.fontSize+1); applyFont(); };
+  if($('ai-chapter')) $('ai-chapter').onclick = openAiForChapter;
+  if($('music-btn')) $('music-btn').onclick = toggleMusic;
   $('save-offline').onclick = async () => {
     const button = $('save-offline');
     if(button){ button.disabled = true; }
@@ -509,6 +666,72 @@ function restoreProgress(){
       bar.style.width = Math.min(100, (window.scrollY / max) * 100) + '%';
     }
   };
+}
+
+let musicOn = false;
+let audioCtx = null;
+let musicMaster = null;
+let musicNodes = [];
+function toggleMusic(){
+  if(musicOn) stopMusic(); else startMusic();
+}
+function startMusic(){
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if(!Ctx){ toast('На телефоне нет Web Audio'); return; }
+  try{
+    audioCtx = new Ctx();
+    if(audioCtx.state === 'suspended') audioCtx.resume();
+    musicMaster = audioCtx.createGain();
+    musicMaster.gain.value = 0.0001;
+    musicMaster.connect(audioCtx.destination);
+    musicMaster.gain.linearRampToValueAtTime(0.09, audioCtx.currentTime + 1.4);
+    musicNodes = [];
+    const notes = [110, 164.81, 220, 277.18, 329.63];
+    notes.forEach((freq, i) => {
+      const osc = audioCtx.createOscillator();
+      osc.type = i % 2 ? 'triangle' : 'sine';
+      osc.frequency.value = freq;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 850 + i * 120;
+      const gain = audioCtx.createGain();
+      gain.gain.value = 0.045 / (1 + i * 0.25);
+      const lfo = audioCtx.createOscillator();
+      lfo.frequency.value = 0.045 + i * 0.017;
+      const lfoGain = audioCtx.createGain();
+      lfoGain.gain.value = 0.022;
+      lfo.connect(lfoGain);
+      lfoGain.connect(gain.gain);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(musicMaster);
+      osc.start();
+      lfo.start();
+      musicNodes.push(osc, lfo);
+    });
+    musicOn = true;
+    const button = $('music-btn');
+    if(button) button.textContent = '♫';
+    toast('Музыка включена');
+  }catch(e){ toast('Не удалось включить музыку: '+e.message); stopMusic(); }
+}
+function stopMusic(){
+  try{
+    if(musicMaster && audioCtx){
+      musicMaster.gain.cancelScheduledValues(audioCtx.currentTime);
+      musicMaster.gain.linearRampToValueAtTime(0.0001, audioCtx.currentTime + 0.35);
+    }
+    const ctx = audioCtx;
+    const nodes = musicNodes;
+    setTimeout(() => {
+      nodes.forEach(node => { try{ node.stop(); }catch(e){} });
+      if(ctx){ try{ ctx.close(); }catch(e){} }
+    }, 450);
+  }catch(e){}
+  audioCtx = null; musicMaster = null; musicNodes = []; musicOn = false;
+  const button = $('music-btn');
+  if(button) button.textContent = '♪';
+  toast('Музыка выключена');
 }
 
 /* ---------- поиск ---------- */
@@ -599,6 +822,10 @@ window.akkordBack = function(){
     return true;
   }
   if(!$('offline').classList.contains('hidden')){
+    openTab('library');
+    return true;
+  }
+  if(!$('ai').classList.contains('hidden')){
     openTab('library');
     return true;
   }
