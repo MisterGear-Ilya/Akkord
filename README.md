@@ -6,9 +6,9 @@
 
 Стек: Kotlin, Compose Desktop, JDK 17+. Формат локальной библиотеки вдохновлён Local source из Mihon.
 
-Репозиторий: https://github.com/MisterGear-Ilya/Akkord · APK: https://github.com/MisterGear-Ilya/Akkord/releases/tag/v6.5-mobile · Архив версий 1–17: [versions/README_RU.md](versions/README_RU.md) · Телефон: [MOBILE_RU.md](MOBILE_RU.md)
+Репозиторий: https://github.com/MisterGear-Ilya/Akkord · APK: https://github.com/MisterGear-Ilya/Akkord/releases/tag/v6.6-mobile · Архив версий 1–17: [versions/README_RU.md](versions/README_RU.md) · Телефон: [MOBILE_RU.md](MOBILE_RU.md)
 
-## Akkord Mobile 6.5 — свои источники, ИИ и музыка
+## Akkord Mobile 6.6 — свои источники, ИИ и музыка
 
 Android-приложение стало ближе к десктопной версии:
 
@@ -16,10 +16,12 @@ Android-приложение стало ближе к десктопной ве�
 - **MangaPill** — ещё один встроенный каталог манги;
 - **выбор источника для поиска** — все источники или один выбранный;
 - **выбор источников** — встроенные и свои источники включаются и выключаются;
+- **каталог всех источников** — отдельная вкладка со смешанным каталогом;
 - **каталог с продолжением** — кнопка «Показать ещё»;
 - **библиотека** — сортировка, фильтр, непрочитанные, «Продолжить чтение»;
 - **два режима чтения** — лента и постранично;
 - **ИИ-музыка** — ИИ подбирает настроение, телефон играет соответствующий фон;
+- **партитура** — ИИ или локально разбивает главу на музыкальные фрагменты;
 - **обновление глав** — кнопка «↻ Главы» убирает платные и добавляет новые;
 - **библиотека на телефоне** — добавленные тайтлы хранятся в APK;
 - **скачивание глав** — одна глава или весь тайтл;
@@ -29,7 +31,7 @@ Android-приложение стало ближе к десктопной ве�
 - **встроенная музыка** — спокойный фон в читалке без интернета;
 - **локальный сервер внутри APK** — только на `127.0.0.1`, снаружи телефон закрыт.
 
-APK: `release/AkkordMobile-6.5.apk`. Подробно — [MOBILE_RU.md](MOBILE_RU.md) и [ANDROID_APK_RU.md](ANDROID_APK_RU.md).
+APK: `release/AkkordMobile-6.6.apk`. Подробно — [MOBILE_RU.md](MOBILE_RU.md) и [ANDROID_APK_RU.md](ANDROID_APK_RU.md).
 
 ## Akkord Mobile 6.0 — самостоятельное приложение
 
@@ -42,7 +44,7 @@ Android-приложение больше не зависит от компью�
 - **локальный сервер внутри APK** — только на `127.0.0.1`, снаружи телефон закрыт;
 - **компьютер не нужен** — сервер для ИИ будет отдельным режимом.
 
-APK: `release/AkkordMobile-6.5.apk`. Подробно — [MOBILE_RU.md](MOBILE_RU.md) и [ANDROID_APK_RU.md](ANDROID_APK_RU.md).
+APK: `release/AkkordMobile-6.6.apk`. Подробно — [MOBILE_RU.md](MOBILE_RU.md) и [ANDROID_APK_RU.md](ANDROID_APK_RU.md).
 
 ## Akkord 5.2 — Manga Book
 
@@ -52,10 +54,10 @@ APK: `release/AkkordMobile-6.5.apk`. Подробно — [MOBILE_RU.md](MOBILE_
 - **Манга в текст** — OCR страниц через локальную vision-модель Ollama. Текст можно прочитать, сохранить в `.txt` или собрать книгу по всем скачанным главам.
 - **Спецэффекты** — кнопка в читалке включает кинематографичный слой и HUD пайплайна.
 - **Видимый пайплайн картинок** — время декодирования, кэш, память, ошибки и предупреждение «медленно > 800 мс».
-- **APK** — готовый `release/AkkordMobile-6.5.apk` и GitHub Releases.
+- **APK** — готовый `release/AkkordMobile-6.6.apk` и GitHub Releases.
 - **Сервер** — мобильная библиотека, источники, главы и партитура одной командой.
 
-Для телефона: **APK** `release/AkkordMobile-6.5.apk`. В APK есть вкладки «Библиотека», «Источники», «Офлайн» и «ИИ»: источники работают на телефоне, главы можно скачивать и читать без компьютера, а ИИ отвечает через ПК. Подробно — [MOBILE_RU.md](MOBILE_RU.md) и [ANDROID_APK_RU.md](ANDROID_APK_RU.md).
+Для телефона: **APK** `release/AkkordMobile-6.6.apk`. В APK есть вкладки «Библиотека», «Источники», «Офлайн» и «ИИ»: источники работают на телефоне, главы можно скачивать и читать без компьютера, а ИИ отвечает через ПК. Подробно — [MOBILE_RU.md](MOBILE_RU.md) и [ANDROID_APK_RU.md](ANDROID_APK_RU.md).
 
 - Полный список 5.2: [UPDATE_5.2_RU.md](UPDATE_5.2_RU.md)
 - OpenCode AI: [OPENCODE_RU.md](OPENCODE_RU.md)

@@ -186,7 +186,7 @@ final class LocalWebServer {
                 body.put("ok", true);
                 body.put("local", true);
                 body.put("embedded", true);
-                body.put("version", "6.5");
+                body.put("version", "6.6");
                 body.put("titles", store.titles().size());
                 sendJson(client, 200, body);
                 return;
@@ -235,6 +235,10 @@ final class LocalWebServer {
                 sendJson(client, 200, aiMusic(rawBody));
                 return;
             }
+            if (path.equals("/api/score")) {
+                sendJson(client, 200, aiScore(rawBody));
+                return;
+            }
             if (path.equals("/api/library")) {
                 JSONArray items = new JSONArray();
                 for (PhoneModels.Title title : store.titles()) {
@@ -272,6 +276,25 @@ final class LocalWebServer {
                 for (SourceAdapter adapter : sources.all()) {
                     items.put(sourceJson(adapter));
                 }
+                JSONObject body = new JSONObject();
+                body.put("items", items);
+                sendJson(client, 200, body);
+                return;
+            }
+            if (path.equals("/api/catalog")) {
+                String sourceId = value(query.get("source"));
+                int page = parseInt(query.get("page"), 0);
+                String key = "catalog:" + sourceId + ":" + page;
+                CatalogCache cached = catalogCache.get(key);
+                if (cached != null && System.currentTimeMillis() - cached.createdAt < 120_000) {
+                    JSONObject body = new JSONObject();
+                    body.put("items", cached.items);
+                    body.put("cached", true);
+                    sendJson(client, 200, body);
+                    return;
+                }
+                JSONArray items = catalogAll(sourceId, page);
+                catalogCache.put(key, new CatalogCache(System.currentTimeMillis(), items));
                 JSONObject body = new JSONObject();
                 body.put("items", items);
                 sendJson(client, 200, body);
@@ -707,6 +730,53 @@ final class LocalWebServer {
         return new RemoteTitle(adapter, title);
     }
 
+    private JSONArray catalogAll(String sourceId, int page) throws Exception {
+        List<SourceAdapter> adapters = new ArrayList<>();
+        if (sourceId == null || sourceId.isEmpty()) {
+            for (SourceAdapter adapter : sources.all()) {
+                if (settings.sourceEnabled(adapter.id())) adapters.add(adapter);
+            }
+        } else {
+            SourceAdapter only = sources.byId(sourceId);
+            if (only != null && settings.sourceEnabled(only.id())) adapters.add(only);
+        }
+        if (adapters.isEmpty()) return new JSONArray();
+        ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, Math.min(8, adapters.size())));
+        List<List<PhoneModels.Title>> groups = new ArrayList<>();
+        try {
+            List<Future<List<PhoneModels.Title>>> futures = new ArrayList<>();
+            for (SourceAdapter adapter : adapters) {
+                futures.add(pool.submit(() -> adapter.popular(Math.max(0, page))));
+            }
+            for (Future<List<PhoneModels.Title>> future : futures) {
+                try {
+                    List<PhoneModels.Title> list = future.get(16, TimeUnit.SECONDS);
+                    groups.add(list == null ? new ArrayList<>() : list);
+                } catch (Exception ignored) {
+                    groups.add(new ArrayList<>());
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        JSONArray result = new JSONArray();
+        int max = 0;
+        for (List<PhoneModels.Title> group : groups) max = Math.max(max, group.size());
+        LinkedHashMap<String, PhoneModels.Title> seen = new LinkedHashMap<>();
+        for (int i = 0; i < max && result.length() < 72; i++) {
+            for (List<PhoneModels.Title> group : groups) {
+                if (i >= group.size()) continue;
+                PhoneModels.Title title = group.get(i);
+                if (title == null || title.id == null || title.id.isEmpty()) continue;
+                String key = title.sourceId + ":" + title.id;
+                if (seen.putIfAbsent(key, title) != null) continue;
+                result.put(titleJson(title, 0, true));
+                if (result.length() >= 72) break;
+            }
+        }
+        return result;
+    }
+
     private SearchResult search(String text, SourceAdapter only) {
         List<SourceAdapter> adapters;
         if (only == null) {
@@ -836,6 +906,80 @@ final class LocalWebServer {
         } catch (Exception ignored) {
         }
         return result;
+    }
+
+    private JSONObject aiScore(byte[] rawBody) {
+        JSONObject result = new JSONObject();
+        String context = "";
+        try {
+            JSONObject request = new JSONObject(new String(rawBody, StandardCharsets.UTF_8));
+            context = request.optString("context");
+            if (context.length() > 12_000) context = context.substring(0, 12_000);
+        } catch (Exception ignored) {
+        }
+        try {
+            String server = settings.aiServer();
+            if (!server.isEmpty()) {
+                JSONObject payload = new JSONObject();
+                payload.put("context", context);
+                String body = HttpText.postJson(server + "/api/score", payload.toString(), jsonHeaders());
+                JSONObject remote = new JSONObject(body);
+                if (remote.optBoolean("ok")) {
+                    remote.put("source", "pc");
+                    return remote;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            JSONArray segments = localScore(context);
+            result.put("ok", true);
+            result.put("segments", segments);
+            result.put("source", "local");
+        } catch (Exception ignored) {
+        }
+        return result;
+    }
+
+    private static JSONArray localScore(String text) throws Exception {
+        String[] chunks = splitChunks(text, 6);
+        JSONArray segments = new JSONArray();
+        for (int i = 0; i < chunks.length; i++) {
+            JSONObject segment = new JSONObject();
+            segment.put("from", i);
+            segment.put("to", i);
+            String mood = moodFromText(chunks[i]);
+            segment.put("mood", mood);
+            segment.put("label", moodLabel(mood));
+            segments.put(segment);
+        }
+        return segments;
+    }
+
+    private static String[] splitChunks(String text, int count) {
+        if (text == null) text = "";
+        String clean = text.trim();
+        if (clean.isEmpty()) return new String[]{"CALM"};
+        int part = Math.max(1, clean.length() / count);
+        String[] chunks = new String[count];
+        int start = 0;
+        for (int i = 0; i < count; i++) {
+            int end = i == count - 1 ? clean.length() : Math.min(clean.length(), start + part);
+            chunks[i] = clean.substring(start, end);
+            start = end;
+        }
+        return chunks;
+    }
+
+    private static String moodLabel(String mood) {
+        switch (mood) {
+            case "DAWN": return "Рассвет";
+            case "MYSTERY": return "Тайна";
+            case "TENSION": return "Тревога";
+            case "CHASE": return "Погоня";
+            case "SORROW": return "Грусть";
+            default: return "Спокойно";
+        }
     }
 
     private static String moodFromText(String text) {

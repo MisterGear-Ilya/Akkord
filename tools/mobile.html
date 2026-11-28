@@ -41,6 +41,12 @@ header{position:sticky;top:0;z-index:20;padding:calc(12px + var(--safe-top)) 16p
 .music-moods{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .music-moods .btn{padding:10px 4px;font-size:12px}
 .music-moods .btn.active{background:linear-gradient(135deg,rgba(255,143,190,.28),rgba(114,214,208,.18));border-color:var(--accent)}
+.score-list{display:flex;flex-direction:column;gap:6px;max-height:30vh;overflow:auto}
+.score-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface2);font-size:12px;cursor:pointer}
+.score-row.active{border-color:var(--accent);background:linear-gradient(135deg,rgba(255,143,190,.18),rgba(114,214,208,.1))}
+.score-row .n{color:var(--accent2);width:22px;flex:none}
+.score-row .m{flex:1}
+.score-row .g{color:var(--dim);font-size:11px}
 main{padding:14px 14px calc(30px + var(--safe-bottom))}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:12px}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;cursor:pointer}
@@ -151,6 +157,7 @@ body.reading main{padding-bottom:0}
   <div class="brand"><div class="logo">A</div><div><h1>Akkord</h1><p>библиотека на телефоне</p></div></div>
   <div class="tabs" id="tabs">
     <button class="tab active" data-tab="library">Библиотека</button>
+    <button class="tab" data-tab="catalog">Каталог</button>
     <button class="tab" data-tab="sources">Источники</button>
     <button class="tab" data-tab="offline">Офлайн<span class="badge hidden" id="dl-count"></span></button>
     <button class="tab" data-tab="ai">ИИ</button>
@@ -181,6 +188,7 @@ body.reading main{padding-bottom:0}
     <div class="status" id="lib-status">Загружаю библиотеку…</div>
     <div class="grid" id="grid"></div>
   </section>
+  <section id="catalog" class="hidden"></section>
   <section id="sources" class="hidden"></section>
   <section id="offline" class="hidden"></section>
   <section id="ai" class="hidden"></section>
@@ -193,6 +201,8 @@ body.reading main{padding-bottom:0}
   <div class="music-sheet">
     <div class="music-head"><div><h3>Музыка</h3><p id="music-status">Фон для чтения</p></div><button class="music-close" id="music-close">✕</button></div>
     <button class="btn accent" id="music-ai" style="width:100%">✨ Подобрать ИИ по главе</button>
+    <button class="btn" id="music-score" style="width:100%">📜 Построить партитуру</button>
+    <div class="score-list" id="score-list"></div>
     <div class="music-moods" id="music-moods">
       <button class="btn" data-mood="CALM">Спокойно</button>
       <button class="btn" data-mood="DAWN">Рассвет</button>
@@ -212,7 +222,8 @@ const state = { items: [], library: [], sources: [], manga: null, chapters: [], 
   fontSize: 19, activeSource: null, tab: 'library', readerBack: 'detail', remoteCover: '', remoteCoverRaw: '',
   aiServer: '', aiQuestion: '', aiAnswer: '', aiAutoAsk: false, addSourceOpen: false,
   librarySort: 'added', libraryFilter: 'all', continueItem: null,
-  catalogPage: 0, catalogItems: [], readerMode: 'webtoon', readerPage: 0, searchSource: '', musicMood: 'CALM' };
+  catalogPage: 0, catalogItems: [], readerMode: 'webtoon', readerPage: 0, searchSource: '', musicMood: 'CALM',
+  scoreSegments: [], scoreIndex: -1, allCatalogPage: 0, allCatalogItems: [], catalogSource: '' };
 const toast = (text) => { const t=$('toast'); t.textContent=text; t.classList.add('show'); clearTimeout(t._timer); t._timer=setTimeout(()=>t.classList.remove('show'),2200); };
 const esc = (s='') => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function api(url){
@@ -409,7 +420,7 @@ function openAiForChapter(){
 
 /* ---------- навигация ---------- */
 function show(which){
-  for(const id of ['library','detail','reader','sources','offline','ai']) $(id).classList.toggle('hidden', id!==which);
+  for(const id of ['library','detail','reader','sources','offline','ai','catalog']) $(id).classList.toggle('hidden', id!==which);
   $('tabs').classList.toggle('hidden', which==='reader');
   $('search-wrap').classList.toggle('hidden', which==='reader' || which==='offline' || which==='detail' || which==='ai');
   document.body.classList.toggle('reading', which==='reader');
@@ -429,6 +440,10 @@ function openTab(name){
     $('search').placeholder = 'Поиск по источникам';
     show('sources');
     if(state.activeSource) openSource(state.activeSource); else loadSources();
+  }else if(name === 'catalog'){
+    $('search').placeholder = 'Поиск по каталогу всех источников';
+    show('catalog');
+    loadCatalog(true);
   }else if(name === 'offline'){
     loadOffline();
   }else if(name === 'ai'){
@@ -580,6 +595,58 @@ async function loadLibrary(){
     $('grid').innerHTML = `<div class="empty">Не удалось открыть библиотеку.<br>${esc(e.message)}<br><br>Проверь интернет и попробуй ещё раз.<br><br><button class="btn accent" onclick="loadLibrary()">Обновить</button> <button class="btn" onclick="openTab('offline')">Офлайн-полка</button></div>`;
   } finally {
     setTimeout(()=>progress(0,false),400);
+  }
+}
+
+/* ---------- каталог всех источников ---------- */
+async function ensureSources(){
+  if(state.sources && state.sources.length) return;
+  try{
+    const data = await api('/api/sources');
+    state.sources = (data.items || []).map(s => ({...s, enabled: s.enabled !== false}));
+    updateSourceSelect();
+  }catch(e){}
+}
+async function loadCatalog(reset=true){
+  await ensureSources();
+  if(reset){
+    state.allCatalogPage = 0;
+    state.allCatalogItems = [];
+  }
+  const page = reset ? 0 : state.allCatalogPage + 1;
+  const enabled = (state.sources || []).filter(s => s.enabled);
+  $('catalog').innerHTML = `
+    <h2 class="section-title">Каталог</h2>
+    <div class="toolbar">
+      <select id="catalog-source" class="mini-select" style="flex:1">
+        <option value="">Все источники</option>
+        ${enabled.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
+      </select>
+      <button class="btn" id="catalog-refresh">↻</button>
+    </div>
+    <div class="status" id="cat-status">Загружаю каталог…</div>
+    <div class="grid" id="cat-grid"></div>
+    <div id="cat-more"></div>`;
+  const select = $('catalog-source');
+  select.value = state.catalogSource || '';
+  select.onchange = () => { state.catalogSource = select.value; loadCatalog(true); };
+  $('catalog-refresh').onclick = () => loadCatalog(true);
+  try{
+    const data = await api(`/api/catalog?page=${page}&source=${encodeURIComponent(state.catalogSource || '')}`);
+    const items = data.items || [];
+    state.allCatalogItems = reset ? items : state.allCatalogItems.concat(items);
+    state.allCatalogPage = page;
+    renderItems('cat-grid','cat-status',state.allCatalogItems,false,'Каталог пуст. Включи источники.');
+    const more = $('cat-more');
+    if(more){
+      more.innerHTML = items.length >= 16
+        ? '<button class="btn accent" id="cat-load-more" style="width:100%;margin-top:12px">Показать ещё</button>'
+        : '';
+      if($('cat-load-more')) $('cat-load-more').onclick = () => loadCatalog(false);
+    }
+  }catch(e){
+    const status = $('cat-status');
+    if(status) status.textContent = 'Каталог не загрузился: ' + e.message;
   }
 }
 
@@ -754,6 +821,10 @@ function renderDetail(data, coverOverride, remote=false){
       <div class="arrow">›</div></div>`).join('')}</div>`;
   $('back-lib').onclick = () => {
     if(state.tab === 'sources'){ show('sources'); if(state.activeSource) openSource(state.activeSource); }
+    else if(state.tab === 'catalog'){
+      show('catalog');
+      renderItems('cat-grid','cat-status',state.allCatalogItems,false,'Каталог пуст.');
+    }
     else { openTab('library'); }
   };
   $('download-all').onclick = () => downloadAll();
@@ -833,6 +904,8 @@ async function removeFromLibrary(id){  if(!window.confirm('Удалить тай
 async function openChapter(id, back='detail'){
   state.readerBack = back;
   state.readerPage = 0;
+  state.scoreSegments = [];
+  state.scoreIndex = -1;
   show('reader');
   $('reader').innerHTML = `<div class="reader-top"><button id="reader-back">←</button><div class="title">Глава</div><button id="font-minus">A−</button><button id="font-plus">A+</button></div><div class="reader-body"><div class="status">Загружаю главу…</div></div>`;
   $('reader-back').onclick = () => {
@@ -942,6 +1015,7 @@ function turnPage(id, delta){
   if(prev) prev.disabled = next <= 0;
   if(nextButton) nextButton.disabled = next >= total - 1;
   preloadPage(id, next + 1, total);
+  applyScoreToProgress();
 }
 function preloadPage(id, index, total){
   if(index < 0 || index >= total) return;
@@ -977,10 +1051,12 @@ function restoreProgress(){
       const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
       bar.style.width = Math.min(100, (window.scrollY / max) * 100) + '%';
     }
+    applyScoreToProgress();
   };
 }
 
 let musicOn = false;
+let musicStarting = false;
 let audioCtx = null;
 let musicMaster = null;
 let musicNodes = [];
@@ -996,18 +1072,24 @@ function toggleMusic(){
   if(musicOn) stopMusic(); else startMusic(state.musicMood || 'CALM');
 }
 function startMusic(mood){
+  if(musicStarting) return;
   const preset = MUSIC_PRESETS[mood] || MUSIC_PRESETS.CALM;
-  if(musicOn) stopMusic();
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if(!Ctx){ toast('На телефоне нет Web Audio'); return; }
+  musicStarting = true;
   try{
     state.musicMood = MUSIC_PRESETS[mood] ? mood : 'CALM';
-    audioCtx = new Ctx();
+    if(!audioCtx){
+      audioCtx = new Ctx();
+      musicMaster = audioCtx.createGain();
+      musicMaster.gain.value = 0.0001;
+      musicMaster.connect(audioCtx.destination);
+    }
     if(audioCtx.state === 'suspended') audioCtx.resume();
-    musicMaster = audioCtx.createGain();
-    musicMaster.gain.value = 0.0001;
-    musicMaster.connect(audioCtx.destination);
-    musicMaster.gain.linearRampToValueAtTime(preset.volume, audioCtx.currentTime + 1.4);
+    if(musicNodes.length) stopMusic(true);
+    musicMaster.gain.cancelScheduledValues(audioCtx.currentTime);
+    musicMaster.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+    musicMaster.gain.linearRampToValueAtTime(preset.volume, audioCtx.currentTime + 0.8);
     musicNodes = [];
     preset.notes.forEach((freq, i) => {
       const osc = audioCtx.createOscillator();
@@ -1036,32 +1118,34 @@ function startMusic(mood){
     if(button) button.textContent = '♫';
     updateMusicPanel();
     toast('Музыка: ' + preset.label);
-  }catch(e){ toast('Не удалось включить музыку: '+e.message); stopMusic(); }
+  }catch(e){ toast('Не удалось включить музыку: '+e.message); stopMusic(true); }
+  finally { musicStarting = false; }
 }
-function stopMusic(){
+function stopMusic(silent=false){
   try{
     if(musicMaster && audioCtx){
       musicMaster.gain.cancelScheduledValues(audioCtx.currentTime);
-      musicMaster.gain.linearRampToValueAtTime(0.0001, audioCtx.currentTime + 0.35);
+      musicMaster.gain.setValueAtTime(musicMaster.gain.value, audioCtx.currentTime);
+      musicMaster.gain.linearRampToValueAtTime(0.0001, audioCtx.currentTime + 0.25);
     }
-    const ctx = audioCtx;
     const nodes = musicNodes;
+    musicNodes = [];
     setTimeout(() => {
       nodes.forEach(node => { try{ node.stop(); }catch(e){} });
-      if(ctx){ try{ ctx.close(); }catch(e){} }
-    }, 450);
+    }, 300);
   }catch(e){}
-  audioCtx = null; musicMaster = null; musicNodes = []; musicOn = false;
+  musicOn = false;
   const button = $('music-btn');
   if(button) button.textContent = '♪';
   updateMusicPanel();
-  toast('Музыка выключена');
+  if(!silent) toast('Музыка выключена');
 }
 function openMusicPanel(){
   const panel = $('music-panel');
   if(!panel) return;
   panel.classList.remove('hidden');
   updateMusicPanel();
+  renderScore();
 }
 function closeMusicPanel(){
   const panel = $('music-panel');
@@ -1101,6 +1185,72 @@ async function pickAiMusic(){
     toast('ИИ не подобрал музыку');
   }
 }
+async function buildScore(){
+  const status = $('music-status');
+  if(status) status.textContent = 'Строю партитуру…';
+  try{
+    const response = await fetch('/api/score', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+      body: JSON.stringify({context: aiContext()})
+    });
+    const data = await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(data.error || ('HTTP '+response.status));
+    state.scoreSegments = Array.isArray(data.segments) ? data.segments : [];
+    state.scoreIndex = -1;
+    renderScore();
+    if(status){
+      status.textContent = `Партитура: ${state.scoreSegments.length} фрагментов · ` +
+        (data.source === 'pc' ? 'ИИ' : 'локально');
+    }
+    if(state.scoreSegments.length){
+      state.scoreIndex = 0;
+      if(musicOn) startMusic(state.scoreSegments[0].mood || 'CALM');
+      renderScore();
+    }
+  }catch(e){
+    if(status) status.textContent = 'Партитура не построилась: ' + e.message;
+  }
+}
+function renderScore(){
+  const list = $('score-list');
+  if(!list) return;
+  if(!state.scoreSegments.length){ list.innerHTML = ''; return; }
+  list.innerHTML = state.scoreSegments.map((segment, index) => `
+    <div class="score-row ${index === state.scoreIndex ? 'active' : ''}" data-score="${index}">
+      <div class="n">${index + 1}</div>
+      <div class="m">${esc(segment.label || segment.mood || 'Фрагмент')}</div>
+      <div class="g">${esc(segment.mood || '')}</div>
+    </div>`).join('');
+  document.querySelectorAll('.score-row').forEach(row => {
+    row.onclick = () => {
+      const segment = state.scoreSegments[Number(row.dataset.score)];
+      if(!segment) return;
+      state.scoreIndex = Number(row.dataset.score);
+      startMusic(segment.mood || 'CALM');
+      renderScore();
+    };
+  });
+}
+function applyScoreToProgress(){
+  if(!state.scoreSegments.length) return;
+  let progress = 0;
+  if(state.readerMode === 'paged' && state.chapter?.kind === 'MANGA'){
+    const total = Math.max(1, state.chapter.pageCount || 1);
+    progress = Math.min(1, (state.readerPage || 0) / total);
+  }else{
+    const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    progress = Math.min(1, Math.max(0, window.scrollY / max));
+  }
+  const index = Math.min(state.scoreSegments.length - 1, Math.floor(progress * state.scoreSegments.length));
+  if(index === state.scoreIndex) return;
+  state.scoreIndex = index;
+  const segment = state.scoreSegments[index];
+  if(musicOn && segment && segment.mood && segment.mood !== state.musicMood){
+    startMusic(segment.mood);
+  }
+  renderScore();
+}
 
 /* ---------- поиск ---------- */
 let searchSeq = 0;
@@ -1111,6 +1261,7 @@ function localFilter(q){
     (m.author||'').toLowerCase().includes(needle));
 }
 function searchTargets(){
+  if(state.tab === 'catalog') return { status:'cat-status', grid:'cat-grid', mode:true };
   if(state.tab === 'sources' && state.activeSource){
     return { status:'src-status', grid:'src-grid', mode:true };
   }
@@ -1123,7 +1274,8 @@ $('search').oninput = (event) => {
   const q = event.target.value.trim();
   if(q.length < 1){
     searchSeq++;
-    if(state.tab === 'sources' && state.activeSource) openSource(state.activeSource);
+    if(state.tab === 'catalog') loadCatalog(true);
+    else if(state.tab === 'sources' && state.activeSource) openSource(state.activeSource);
     else if(state.tab === 'sources') loadSources();
     else renderLibrary(state.library);
     return;
@@ -1138,10 +1290,12 @@ $('search').oninput = (event) => {
   }
   const target = searchTargets();
   if($('src-more')) $('src-more').innerHTML = '';
+  if($('cat-more')) $('cat-more').innerHTML = '';
   $(target.status).textContent = state.tab === 'sources' ? 'Ищу в источниках…' : 'Ищу на сервере и в источниках…';
   progress(24);
   let url = '/api/search?q=' + encodeURIComponent(q);
-  const scopeSource = state.activeSource?.id || state.searchSource || '';
+  const scopeSource = state.activeSource?.id ||
+    (state.tab === 'catalog' ? state.catalogSource : state.searchSource) || '';
   if(scopeSource) url += '&source=' + encodeURIComponent(scopeSource);
   fetch(baseUrl(url))
     .then(r => r.json())
@@ -1186,6 +1340,10 @@ window.akkordBack = function(){
     }
     return true;
   }
+  if(!$('catalog').classList.contains('hidden')){
+    openTab('library');
+    return true;
+  }
   if(!$('sources').classList.contains('hidden')){
     if(state.activeSource){ state.activeSource = null; loadSources(); }
     else openTab('library');
@@ -1207,6 +1365,7 @@ restoreUi();
 loadLibrary();
 if($('music-close')) $('music-close').onclick = closeMusicPanel;
 if($('music-ai')) $('music-ai').onclick = pickAiMusic;
+if($('music-score')) $('music-score').onclick = buildScore;
 if($('music-stop')) $('music-stop').onclick = stopMusic;
 if($('music-panel')) $('music-panel').onclick = (event) => {
   if(event.target === $('music-panel')) closeMusicPanel();

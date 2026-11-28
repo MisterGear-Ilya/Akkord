@@ -26,6 +26,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -109,6 +110,10 @@ class MobileServer(
                 path == "/api/ai/music" -> {
                     val raw = exchange.requestBody.bufferedReader(Charsets.UTF_8).use { it.readText() }
                     sendJson(exchange, 200, aiMusic(raw))
+                }
+                path == "/api/score" -> {
+                    val raw = exchange.requestBody.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    sendJson(exchange, 200, aiScore(raw))
                 }
                 path == "/api/library" -> sendJson(exchange, 200, buildJsonObject {
                     put("items", libraryItems())
@@ -497,8 +502,88 @@ class MobileServer(
         }
     }
 
-    private fun moodFromText(text: String): String {
-        val lower = text.lowercase()
+    private fun aiScore(raw: String): JsonElement {
+        val root = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
+        val context = root?.get("context")?.jsonPrimitive?.contentOrNull.orEmpty().take(10_000)
+        val prompt = buildString {
+            appendLine("Разбей отрывок на 6 музыкальных фрагментов.")
+
+            appendLine("Верни строго JSON без markdown:")
+            appendLine("{\"segments\":[{\"from\":0,\"to\":0,\"mood\":\"CALM\",\"label\":\"Спокойно\"}]}")
+            appendLine("mood: CALM, DAWN, MYSTERY, TENSION, CHASE, SORROW.")
+            appendLine("from и to — номера фрагментов 0..5.")
+            if (context.isNotBlank()) {
+                appendLine()
+                appendLine("Текст:")
+                appendLine(context)
+            }
+        }.trim()
+        val completion = runCatching {
+            runBlocking {
+                LocalAiMoodAnalyzer.completeTextDetailed(
+                    prompt = prompt,
+                    endpoint = repo.settings.aiEndpoint,
+                    model = repo.settings.aiModel,
+                    system = "Ты музыкальный редактор. Отвечай только JSON.",
+                    maxChars = 1600,
+                )
+            }
+        }.getOrNull()
+        val answer = completion?.text.orEmpty()
+        val segments = runCatching {
+            val jsonStart = answer.indexOf('{')
+            val jsonEnd = answer.lastIndexOf('}')
+            val body = if (jsonStart >= 0 && jsonEnd > jsonStart) answer.substring(jsonStart, jsonEnd + 1) else answer
+            val parsed = Json.parseToJsonElement(body).jsonObject
+            parsed["segments"]?.jsonArray ?: JsonArray(emptyList())
+        }.getOrNull()
+        if (segments != null && segments.isNotEmpty()) {
+            return buildJsonObject {
+                put("ok", true)
+                put("segments", segments)
+                put("source", "pc")
+                put("model", completion?.model.orEmpty())
+            }
+        }
+        val chunks = splitChunks(context, 6)
+        return buildJsonObject {
+            put("ok", true)
+            put("segments", buildJsonArray {
+                chunks.forEachIndexed { index, chunk ->
+                    val mood = moodFromText(chunk)
+                    add(buildJsonObject {
+                        put("from", index)
+                        put("to", index)
+                        put("mood", mood)
+                        put("label", moodLabel(mood))
+                    })
+                }
+            })
+            put("source", "local")
+        }
+    }
+
+    private fun splitChunks(text: String, count: Int): List<String> {
+        val clean = text.trim()
+        if (clean.isEmpty()) return listOf("")
+        val part = (clean.length / count).coerceAtLeast(1)
+        return (0 until count).map { index ->
+            val start = index * part
+            val end = if (index == count - 1) clean.length else (start + part).coerceAtMost(clean.length)
+            if (start >= clean.length) "" else clean.substring(start, end)
+        }
+    }
+
+    private fun moodLabel(mood: String): String = when (mood) {
+        "DAWN" -> "Рассвет"
+        "MYSTERY" -> "Тайна"
+        "TENSION" -> "Тревога"
+        "CHASE" -> "Погоня"
+        "SORROW" -> "Грусть"
+        else -> "Спокойно"
+    }
+
+    private fun moodFromText(text: String): String {        val lower = text.lowercase()
         return when {
             listOf("погон", "бег", "битв", "атак", "chase", "fight", "battle").any(lower::contains) -> "CHASE"
             listOf("смерт", "потер", "груст", "печал", "слез", "sorrow", "sad", "death").any(lower::contains) -> "SORROW"
