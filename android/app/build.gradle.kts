@@ -10,8 +10,8 @@ android {
         applicationId = "dev.akkord.mobile"
         minSdk = 24
         targetSdk = 35
-        versionCode = 61
-        versionName = "6.1"
+        versionCode = 62
+        versionName = "6.2"
     }
 
     buildTypes {

@@ -22,6 +22,8 @@ final class WikisourceAdapter implements SourceAdapter {
     private final String language;
     private final String site;
     private final String api;
+    private final String id;
+    private final String name;
     private final Map<String, List<Part>> cache = new ConcurrentHashMap<>();
 
     private static final Set<String> SKIP = new HashSet<>(Arrays.asList(
@@ -32,19 +34,35 @@ final class WikisourceAdapter implements SourceAdapter {
     ));
 
     WikisourceAdapter(String language) {
+        this(
+                language,
+                "ru".equals(language) ? "wikisource" : "wikisource-" + language,
+                "ru".equals(language) ? "Викитека (RU)" : "Wikisource (EN)",
+                "https://" + language + ".wikisource.org",
+                "https://" + language + ".wikisource.org/w/api.php"
+        );
+    }
+
+    WikisourceAdapter(String language, String id, String name, String site, String api) {
         this.language = language;
-        this.site = "https://" + language + ".wikisource.org";
-        this.api = site + "/w/api.php";
+        this.id = id;
+        this.name = name;
+        this.site = site == null || site.isEmpty()
+                ? "https://" + language + ".wikisource.org"
+                : site.replaceAll("/+$", "");
+        this.api = api == null || api.isEmpty()
+                ? this.site + "/w/api.php"
+                : api.replaceAll("/+$", "");
     }
 
     @Override
     public String id() {
-        return "ru".equals(language) ? "wikisource" : "wikisource-" + language;
+        return id;
     }
 
     @Override
     public String name() {
-        return "ru".equals(language) ? "Викитека (RU)" : "Wikisource (EN)";
+        return name;
     }
 
     @Override

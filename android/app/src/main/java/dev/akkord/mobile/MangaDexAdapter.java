@@ -13,19 +13,33 @@ import java.util.Map;
 
 /** MangaDex API v5 прямо с телефона. */
 final class MangaDexAdapter implements SourceAdapter {
-    private static final String API = "https://api.mangadex.org";
+    private static final String DEFAULT_API = "https://api.mangadex.org";
     private static final int PAGE_SIZE = 24;
     private static final Object RATE_LOCK = new Object();
     private static long lastRequestAt = 0L;
 
+    private final String id;
+    private final String name;
+    private final String api;
+
+    MangaDexAdapter() {
+        this("mangadex", "MangaDex", DEFAULT_API);
+    }
+
+    MangaDexAdapter(String id, String name, String api) {
+        this.id = id;
+        this.name = name;
+        this.api = api == null || api.isEmpty() ? DEFAULT_API : api.replaceAll("/+$", "");
+    }
+
     @Override
     public String id() {
-        return "mangadex";
+        return id;
     }
 
     @Override
     public String name() {
-        return "MangaDex";
+        return name;
     }
 
     @Override
@@ -52,7 +66,7 @@ final class MangaDexAdapter implements SourceAdapter {
 
     private String buildListUrl(int page, String query, String order) {
         int safePage = Math.max(0, page);
-        StringBuilder url = new StringBuilder(API).append("/manga?limit=").append(PAGE_SIZE)
+        StringBuilder url = new StringBuilder(api).append("/manga?limit=").append(PAGE_SIZE)
                 .append("&offset=").append(safePage * PAGE_SIZE)
                 .append("&includes%5B%5D=cover_art")
                 .append("&includes%5B%5D=author")
@@ -154,7 +168,7 @@ final class MangaDexAdapter implements SourceAdapter {
     private List<PhoneModels.Chapter> feed(PhoneModels.Title title, boolean localized) throws Exception {
         LinkedHashMap<String, PhoneModels.Chapter> found = new LinkedHashMap<>();
         for (int offset = 0; offset <= 1000; offset += 500) {
-            StringBuilder url = new StringBuilder(API)
+            StringBuilder url = new StringBuilder(api)
                     .append("/manga/").append(encode(title.url))
                     .append("/feed?limit=500&offset=").append(offset)
                     .append("&includes%5B%5D=scanlation_group")
@@ -218,7 +232,7 @@ final class MangaDexAdapter implements SourceAdapter {
 
     @Override
     public PhoneModels.Content load(PhoneModels.Title title, PhoneModels.Chapter chapter) throws Exception {
-        JSONObject root = new JSONObject(get(API + "/at-home/server/" + encode(chapter.url)));
+        JSONObject root = new JSONObject(get(api + "/at-home/server/" + encode(chapter.url)));
         String base = root.optString("baseUrl");
         JSONObject data = root.optJSONObject("chapter");
         if (base.isEmpty() || data == null) throw new Exception("MangaDex не вернул сервер изображений");

@@ -65,7 +65,7 @@ final class LocalWebServer {
         this.context = context;
         this.store = new PhoneStore(context);
         this.settings = new PhoneSettings(context);
-        this.sources = new Sources(context);
+        this.sources = new Sources(context, settings);
         this.downloadsDir = new File(context.getFilesDir(), "downloads");
         this.pagesCacheDir = new File(context.getCacheDir(), "pages");
         this.coversCacheDir = new File(context.getCacheDir(), "covers");
@@ -177,12 +177,27 @@ final class LocalWebServer {
                 body.put("ok", true);
                 body.put("local", true);
                 body.put("embedded", true);
-                body.put("version", "6.1");
+                body.put("version", "6.2");
                 body.put("titles", store.titles().size());
                 sendJson(client, 200, body);
                 return;
             }
             if (path.equals("/api/settings")) {
+                sendJson(client, 200, settingsJson());
+                return;
+            }
+            if (path.equals("/api/settings/source/add")) {
+                settings.addCustomSource(
+                        value(query.get("type")),
+                        value(query.get("name")),
+                        value(query.get("url")));
+                sources.reload();
+                sendJson(client, 200, settingsJson());
+                return;
+            }
+            if (path.equals("/api/settings/source/remove")) {
+                settings.removeCustomSource(value(query.get("id")));
+                sources.reload();
                 sendJson(client, 200, settingsJson());
                 return;
             }
@@ -281,6 +296,30 @@ final class LocalWebServer {
                     store.saveTitle(copy);
                 }
                 sendJson(client, 200, detailsJson(remote.title, chapters, path.equals("/api/open")));
+                return;
+            }
+            if (path.equals("/api/manga/refresh")) {
+                String id = value(query.get("id"));
+                PhoneModels.Title title = store.title(id);
+                if (title == null) {
+                    sendJson(client, 404, error("Тайтл не найден в библиотеке"));
+                    return;
+                }
+                SourceAdapter adapter = sources.byId(title.sourceId);
+                if (adapter == null) {
+                    sendJson(client, 404, error("Источник этого тайтла не подключён"));
+                    return;
+                }
+                List<PhoneModels.Chapter> chapters = adapter.chapters(title);
+                if (chapters.isEmpty()) {
+                    sendJson(client, 502, error("Источник не вернул главы"));
+                    return;
+                }
+                PhoneModels.Title copy = title.copyMeta();
+                copy.chapters = new ArrayList<>(chapters);
+                store.saveTitle(copy);
+                PhoneModels.Title saved = store.title(id);
+                sendJson(client, 200, detailsJson(saved, saved.chapters, false));
                 return;
             }
             if (path.startsWith("/api/manga/")) {
@@ -642,6 +681,7 @@ final class LocalWebServer {
         item.put("description", adapter.description());
         item.put("online", true);
         item.put("enabled", settings.sourceEnabled(adapter.id()));
+        item.put("custom", adapter.id().startsWith("custom-"));
         JSONArray kinds = new JSONArray();
         boolean book = adapter.id().startsWith("gutenberg") || adapter.id().startsWith("wikisource");
         kinds.put(book ? "BOOK" : "MANGA");
@@ -674,7 +714,20 @@ final class LocalWebServer {
         } catch (Exception error) {
             try {
                 result.put("ok", false);
-                result.put("error", aiError(error));
+                String hint = aiError(error);
+                String server = settings.aiServer();
+                if (!server.isEmpty()) {
+                    try {
+                        JSONObject health = new JSONObject(HttpText.get(server + "/health", jsonHeaders()));
+                        if (health.optBoolean("embedded")) {
+                            hint = "Компьютер отвечает, но это старая версия Akkord без ИИ. Запусти Akkord из папки AKKORD_6.1 на компьютере.";
+                        } else {
+                            hint = "На этом адресе работает старый AkkordServer.exe. Закрой его и запусти Akkord на компьютере.";
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+                result.put("error", hint);
             } catch (Exception ignored) {
             }
             return result;
@@ -769,6 +822,7 @@ final class LocalWebServer {
         body.put("manga", titleJson(title, chapters.size(), searchable));
         JSONArray rows = new JSONArray();
         for (PhoneModels.Chapter chapter : chapters) {
+            if (chapter.name != null && chapter.name.contains("платно")) continue;
             JSONObject row = new JSONObject();
             row.put("id", chapter.id);
             row.put("mangaId", title.id);

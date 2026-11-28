@@ -14,18 +14,34 @@ import java.util.Map;
 
 /** ReManga API v2 прямо с телефона: русская манга, манхва и маньхуа. */
 final class RemangaAdapter implements SourceAdapter {
-    private static final String SITE = "https://remanga.org";
-    private static final String API = "https://api.remanga.org/api/v2";
+    private static final String DEFAULT_SITE = "https://remanga.org";
+    private static final String DEFAULT_API = "https://api.remanga.org/api/v2";
     private static final int PAGE_SIZE = 24;
+
+    private final String id;
+    private final String name;
+    private final String site;
+    private final String api;
+
+    RemangaAdapter() {
+        this("remanga", "Remanga", DEFAULT_SITE, DEFAULT_API);
+    }
+
+    RemangaAdapter(String id, String name, String site, String api) {
+        this.id = id;
+        this.name = name;
+        this.site = site == null || site.isEmpty() ? DEFAULT_SITE : site.replaceAll("/+$", "");
+        this.api = api == null || api.isEmpty() ? DEFAULT_API : api.replaceAll("/+$", "");
+    }
 
     @Override
     public String id() {
-        return "remanga";
+        return id;
     }
 
     @Override
     public String name() {
-        return "Remanga";
+        return name;
     }
 
     @Override
@@ -40,7 +56,7 @@ final class RemangaAdapter implements SourceAdapter {
 
     @Override
     public List<PhoneModels.Title> popular(int page) throws Exception {
-        String url = API + "/search/catalog/?page=" + (Math.max(0, page) + 1)
+        String url = api + "/search/catalog/?page=" + (Math.max(0, page) + 1)
                 + "&count=" + PAGE_SIZE + "&ordering=-views&content=manga";
         return parseCatalog(get(url));
     }
@@ -49,7 +65,7 @@ final class RemangaAdapter implements SourceAdapter {
     public List<PhoneModels.Title> search(String query, int page) throws Exception {
         String clean = query == null ? "" : query.trim();
         if (clean.isEmpty()) return popular(page);
-        String url = API + "/search/?query=" + encode(clean)
+        String url = api + "/search/?query=" + encode(clean)
                 + "&field=titles&page=" + (Math.max(0, page) + 1) + "&count=" + PAGE_SIZE;
         return parseCatalog(get(url));
     }
@@ -100,7 +116,7 @@ final class RemangaAdapter implements SourceAdapter {
     @Override
     public List<PhoneModels.Chapter> chapters(PhoneModels.Title title) throws Exception {
         String dir = titleDir(title);
-        JSONObject root = new JSONObject(get(API + "/titles/" + encode(dir) + "/"));
+        JSONObject root = new JSONObject(get(api + "/titles/" + encode(dir) + "/"));
         JSONObject info = root.optJSONObject("content");
         if (info == null) info = root;
         JSONArray branches = branches(info.opt("branches"));
@@ -124,7 +140,7 @@ final class RemangaAdapter implements SourceAdapter {
 
         List<PhoneModels.Chapter> result = new ArrayList<>();
         for (int page = 1; page <= 10; page++) {
-            String url = API + "/titles/chapters/?branch_id=" + encode(branchId)
+            String url = api + "/titles/chapters/?branch_id=" + encode(branchId)
                     + "&ordering=index&page=" + page + "&count=50&user_data=1";
             JSONArray content = resultArray(new JSONObject(get(url)));
             if (content == null || content.length() == 0) break;
@@ -144,7 +160,7 @@ final class RemangaAdapter implements SourceAdapter {
 
     private PhoneModels.Chapter mapChapter(JSONObject item, PhoneModels.Title title) {
         if (item == null) return null;
-        if (item.optBoolean("is_hidden") || item.optBoolean("is_deleted")) return null;
+        if (item.optBoolean("is_hidden") || item.optBoolean("is_deleted") || item.optBoolean("is_paid")) return null;
         String idValue = item.optString("id").trim();
         if (idValue.isEmpty()) return null;
         double number = parseDouble(item.optString("chapter"), -1);
@@ -156,15 +172,14 @@ final class RemangaAdapter implements SourceAdapter {
         chapter.number = number;
         chapter.volume = parseDouble(item.optString("tome"), -1);
         String extra = item.optString("name").trim();
-        String suffix = item.optBoolean("is_paid") ? " · платно" : "";
-        chapter.name = "Глава " + trimNumber(number) + (extra.isEmpty() ? "" : " — " + extra) + suffix;
+        chapter.name = "Глава " + trimNumber(number) + (extra.isEmpty() ? "" : " — " + extra);
         chapter.pageCount = 0;
         return chapter;
     }
 
     @Override
     public PhoneModels.Content load(PhoneModels.Title title, PhoneModels.Chapter chapter) throws Exception {
-        JSONObject root = new JSONObject(get(API + "/titles/chapters/" + encode(chapter.url) + "/"));
+        JSONObject root = new JSONObject(get(api + "/titles/chapters/" + encode(chapter.url) + "/"));
         JSONObject content = root.optJSONObject("content");
         if (content == null) content = root;
         List<JSONObject> images = new ArrayList<>();
@@ -220,11 +235,11 @@ final class RemangaAdapter implements SourceAdapter {
         return root.optJSONArray("content");
     }
 
-    private static String get(String url) throws Exception {
+    private String get(String url) throws Exception {
         Map<String, String> headers = new HashMap<>();
         headers.put("Accept", "application/json");
-        headers.put("Origin", SITE);
-        headers.put("Referer", SITE + "/");
+        headers.put("Origin", site);
+        headers.put("Referer", site + "/");
         headers.put("Accept-Language", "ru-RU,ru;q=0.9,en;q=0.7");
         return HttpText.get(url, headers);
     }
@@ -329,15 +344,15 @@ final class RemangaAdapter implements SourceAdapter {
         }
     }
 
-    private static String normalizeUrl(String raw) {
+    private String normalizeUrl(String raw) {
         String value = raw == null ? "" : raw.trim();
         if (value.isEmpty()) return "";
         if (value.startsWith("https://")) return value;
         if (value.startsWith("http://")) return "https://" + value.substring(7);
         if (value.startsWith("//")) return "https:" + value;
-        if (value.startsWith("/")) return SITE + value;
-        if (value.startsWith("media/")) return SITE + "/" + value;
-        return SITE + "/media/" + value;
+        if (value.startsWith("/")) return site + value;
+        if (value.startsWith("media/")) return site + "/" + value;
+        return site + "/media/" + value;
     }
 
     private static int firstInt(JSONObject object, String... keys) {

@@ -18,29 +18,41 @@ import java.util.regex.Pattern;
 
 /** Project Gutenberg через Gutendex. Книга скачивается на телефон и делится на части. */
 final class GutenbergAdapter implements SourceAdapter {
-    private static final String SITE = "https://www.gutenberg.org";
-    private static final String API = "https://gutendex.com/books";
+    private static final String DEFAULT_SITE = "https://www.gutenberg.org";
+    private static final String DEFAULT_API = "https://gutendex.com/books";
     private static final Pattern HEADING = Pattern.compile(
             "^(CHAPTER|CHAP\\.|PART|BOOK|VOLUME|ACT|SCENE|CANTO|ГЛАВА|ЧАСТЬ|КНИГА)\\b.*",
             Pattern.CASE_INSENSITIVE);
 
     private final File booksDir;
+    private final String id;
+    private final String name;
+    private final String site;
+    private final String api;
     private final Map<String, List<Part>> partsCache = new ConcurrentHashMap<>();
 
     GutenbergAdapter(File booksDir) {
+        this(booksDir, "gutenberg", "Project Gutenberg", DEFAULT_SITE, DEFAULT_API);
+    }
+
+    GutenbergAdapter(File booksDir, String id, String name, String site, String api) {
         this.booksDir = booksDir;
+        this.id = id;
+        this.name = name;
+        this.site = site == null || site.isEmpty() ? DEFAULT_SITE : site.replaceAll("/+$", "");
+        this.api = api == null || api.isEmpty() ? DEFAULT_API : api.replaceAll("/+$", "");
         //noinspection ResultOfMethodCallIgnored
         this.booksDir.mkdirs();
     }
 
     @Override
     public String id() {
-        return "gutenberg";
+        return id;
     }
 
     @Override
     public String name() {
-        return "Project Gutenberg";
+        return name;
     }
 
     @Override
@@ -55,14 +67,14 @@ final class GutenbergAdapter implements SourceAdapter {
 
     @Override
     public List<PhoneModels.Title> popular(int page) throws Exception {
-        return catalog(API + "/?sort=popular&page=" + (Math.max(0, page) + 1));
+        return catalog(api + "/?sort=popular&page=" + (Math.max(0, page) + 1));
     }
 
     @Override
     public List<PhoneModels.Title> search(String query, int page) throws Exception {
         String clean = query == null ? "" : query.trim();
         if (clean.isEmpty()) return popular(page);
-        return catalog(API + "/?search=" + urlEncode(clean)
+        return catalog(api + "/?search=" + urlEncode(clean)
                 + "&page=" + (Math.max(0, page) + 1));
     }
 
@@ -84,7 +96,7 @@ final class GutenbergAdapter implements SourceAdapter {
             title.title = name;
             title.kind = "BOOK";
             title.format = "BOOK";
-            title.cover = SITE + "/cache/epub/" + gid + "/pg" + gid + ".cover.medium.jpg";
+            title.cover = site + "/cache/epub/" + gid + "/pg" + gid + ".cover.medium.jpg";
             JSONArray authors = item.optJSONArray("authors");
             List<String> authorNames = new ArrayList<>();
             if (authors != null) {
@@ -167,8 +179,8 @@ final class GutenbergAdapter implements SourceAdapter {
             }
         }
         String[] candidates = {
-                SITE + "/cache/epub/" + id + "/pg" + id + ".txt",
-                SITE + "/files/" + id + "/" + id + "-0.txt",
+                site + "/cache/epub/" + id + "/pg" + id + ".txt",
+                site + "/files/" + id + "/" + id + "-0.txt",
         };
         Exception last = null;
         for (String url : candidates) {
@@ -244,10 +256,10 @@ final class GutenbergAdapter implements SourceAdapter {
         return "Часть " + index;
     }
 
-    private static Map<String, String> headers() {
+    private Map<String, String> headers() {
         Map<String, String> headers = new HashMap<>();
         headers.put("Accept", "application/json,text/plain,*/*");
-        headers.put("Referer", SITE + "/");
+        headers.put("Referer", site + "/");
         return headers;
     }
 

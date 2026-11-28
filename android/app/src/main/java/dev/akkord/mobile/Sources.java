@@ -2,26 +2,65 @@ package dev.akkord.mobile;
 
 import android.content.Context;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Реестр источников, доступных на телефоне. */
+/** Реестр встроенных и пользовательских источников. */
 final class Sources {
+    private final Context context;
+    private final PhoneSettings settings;
     private final List<SourceAdapter> adapters = new ArrayList<>();
 
-    Sources(Context context) {
+    Sources(Context context, PhoneSettings settings) {
+        this.context = context;
+        this.settings = settings;
+        reload();
+    }
+
+    synchronized void reload() {
+        adapters.clear();
         adapters.add(new RemangaAdapter());
         adapters.add(new MangaDexAdapter());
         adapters.add(new WikisourceAdapter("ru"));
         adapters.add(new WikisourceAdapter("en"));
-        adapters.add(new GutenbergAdapter(new java.io.File(context.getFilesDir(), "books")));
+        adapters.add(new GutenbergAdapter(new File(context.getFilesDir(), "books")));
+        for (PhoneSettings.CustomSource custom : settings.customSources()) {
+            SourceAdapter adapter = createCustom(custom);
+            if (adapter != null) adapters.add(adapter);
+        }
     }
 
-    List<SourceAdapter> all() {
-        return adapters;
+    private SourceAdapter createCustom(PhoneSettings.CustomSource custom) {
+        String type = custom.type == null ? "" : custom.type.toLowerCase();
+        String url = custom.url == null ? "" : custom.url.trim();
+        if (url.isEmpty()) return null;
+        switch (type) {
+            case "remanga":
+                return new RemangaAdapter(custom.id, custom.name,
+                        "https://remanga.org", url);
+            case "mangadex":
+                return new MangaDexAdapter(custom.id, custom.name, url);
+            case "gutenberg":
+                return new GutenbergAdapter(
+                        new File(context.getFilesDir(), "books-" + custom.id),
+                        custom.id, custom.name,
+                        "https://www.gutenberg.org", url);
+            case "wikisource": {
+                String site = url.replaceFirst("/w/api\\.php$", "");
+                String language = site.contains("en.wikisource") ? "en" : "ru";
+                return new WikisourceAdapter(language, custom.id, custom.name, site, url);
+            }
+            default:
+                return null;
+        }
     }
 
-    SourceAdapter byId(String id) {
+    synchronized List<SourceAdapter> all() {
+        return new ArrayList<>(adapters);
+    }
+
+    synchronized SourceAdapter byId(String id) {
         if (id == null) return null;
         for (SourceAdapter adapter : adapters) {
             if (adapter.id().equals(id)) return adapter;

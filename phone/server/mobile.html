@@ -113,6 +113,9 @@ body.reading main{padding-bottom:0}
 .source.off{opacity:.55}
 .source .toggle{width:46px;height:30px;border-radius:9px;border:1px solid var(--border);background:var(--surface2);color:var(--accent2);font-size:11px;flex:none}
 .source.off .toggle{color:var(--dim)}
+.source .remove{width:30px;height:30px;border-radius:9px;border:1px solid var(--border);background:var(--surface2);color:var(--accent);font-size:12px;flex:none}
+.ai-card select{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:14px;outline:none}
+.ai-card select:focus{border-color:var(--accent)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -144,7 +147,7 @@ const SERVER = (new URLSearchParams(location.search).get('server') || '').replac
 const baseUrl = (path) => !path ? path : (/^(https?:|blob:|data:|file:)/.test(path) ? path : (SERVER ? SERVER + path : path));
 const state = { items: [], library: [], sources: [], manga: null, chapters: [], chapter: null,
   fontSize: 19, activeSource: null, tab: 'library', readerBack: 'detail', remoteCover: '', remoteCoverRaw: '',
-  aiServer: '', aiQuestion: '', aiAnswer: '', aiAutoAsk: false };
+  aiServer: '', aiQuestion: '', aiAnswer: '', aiAutoAsk: false, addSourceOpen: false };
 const toast = (text) => { const t=$('toast'); t.textContent=text; t.classList.add('show'); clearTimeout(t._timer); t._timer=setTimeout(()=>t.classList.remove('show'),2200); };
 const esc = (s='') => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function api(url){
@@ -427,6 +430,12 @@ async function loadLibrary(){
 }
 
 /* ---------- источники ---------- */
+const sourcePresets = {
+  remanga: 'https://api.remanga.org/api/v2',
+  mangadex: 'https://api.mangadex.org',
+  gutenberg: 'https://gutendex.com/books',
+  wikisource: 'https://ru.wikisource.org/w/api.php'
+};
 async function loadSources(){
   state.activeSource = null;
   show('sources');
@@ -439,15 +448,49 @@ async function loadSources(){
       return;
     }
     const enabledCount = state.sources.filter(s=>s.enabled).length;
+    const form = state.addSourceOpen ? `
+      <div class="ai-card" id="source-form">
+        <div class="label">Название источника</div>
+        <input id="src-name" placeholder="Например, MangaDex зеркало">
+        <div class="label" style="margin-top:10px">Тип API</div>
+        <select id="src-type">
+          <option value="remanga">Remanga API</option>
+          <option value="mangadex">MangaDex API</option>
+          <option value="gutenberg">Gutendex (Gutenberg)</option>
+          <option value="wikisource">Wikisource API</option>
+        </select>
+        <div class="label" style="margin-top:10px">Адрес API</div>
+        <input id="src-url" placeholder="https://api.example.org">
+        <div class="toolbar" style="margin-top:10px;margin-bottom:0">
+          <button class="btn accent" id="src-add">Добавить</button>
+          <button class="btn" id="src-cancel">Отмена</button>
+        </div>
+        <div class="status" style="padding-top:6px">Для зеркал и прокси, совместимых с этими API.</div>
+      </div>` : '';
     $('sources').innerHTML = `<h2 class="section-title">Источники</h2>
-      <div class="status">Включено: ${enabledCount} из ${state.sources.length}. Нажми «Выкл», чтобы скрыть источник из поиска.</div>` +
+      <div class="toolbar"><button class="btn accent" id="add-source">＋ Добавить источник</button></div>
+      ${form}
+      <div class="status">Включено: ${enabledCount} из ${state.sources.length}. Выключенные источники не участвуют в поиске.</div>` +
       state.sources.map((s,i)=>`
         <div class="source ${s.enabled?'':'off'}" data-source="${i}">
           <div class="dot ${s.enabled?'':'off'}"></div>
-          <div class="meta"><div class="name">${esc(s.name)}</div><div class="desc">${esc(s.description||'')}</div></div>
+          <div class="meta"><div class="name">${esc(s.name)}${s.custom?' · свой':''}</div><div class="desc">${esc(s.description||'')}</div></div>
           <button class="toggle" data-toggle="${i}" title="${s.enabled?'Выключить':'Включить'}">${s.enabled?'Вкл':'Выкл'}</button>
+          ${s.custom?`<button class="remove" data-remove="${i}" title="Удалить источник">✕</button>`:''}
           <div class="arrow">›</div>
         </div>`).join('');
+    $('add-source').onclick = () => { state.addSourceOpen = true; loadSources(); };
+    if(state.addSourceOpen){
+      const type = $('src-type');
+      type.value = state.addSourceType || 'remanga';
+      $('src-url').value = state.addSourceUrl || sourcePresets[type.value] || '';
+      type.onchange = () => {
+        state.addSourceType = type.value;
+        $('src-url').value = sourcePresets[type.value] || '';
+      };
+      $('src-add').onclick = addSource;
+      $('src-cancel').onclick = () => { state.addSourceOpen = false; loadSources(); };
+    }
     document.querySelectorAll('.source').forEach(el => el.onclick = () => {
       const source = state.sources[Number(el.dataset.source)];
       if(!source) return;
@@ -459,9 +502,33 @@ async function loadSources(){
       const source = state.sources[Number(el.dataset.toggle)];
       if(source) toggleSource(source);
     });
+    document.querySelectorAll('.remove').forEach(el => el.onclick = async (event) => {
+      event.stopPropagation();
+      const source = state.sources[Number(el.dataset.remove)];
+      if(!source || !window.confirm(`Удалить источник «${source.name}»?`)) return;
+      try{
+        await api('/api/settings/source/remove?id='+encodeURIComponent(source.id));
+        toast('Источник удалён');
+        loadSources();
+      }catch(e){ toast('Не удалось удалить: '+e.message); }
+    });
   }catch(e){
     $('src-status').textContent = 'Источники не ответили: ' + e.message;
   }
+}
+async function addSource(){
+  const name = $('src-name').value.trim();
+  const type = $('src-type').value;
+  const url = $('src-url').value.trim();
+  if(!url){ toast('Укажи адрес API'); return; }
+  try{
+    await api(`/api/settings/source/add?type=${encodeURIComponent(type)}&name=${encodeURIComponent(name)}&url=${encodeURIComponent(url)}`);
+    state.addSourceOpen = false;
+    state.addSourceType = type;
+    state.addSourceUrl = '';
+    toast('Источник добавлен');
+    loadSources();
+  }catch(e){ toast('Не удалось добавить: '+e.message); }
 }
 async function toggleSource(source){
   try{
@@ -495,7 +562,7 @@ function renderDetail(data, coverOverride, remote=false){
   const cover = coverOverride || `/api/cover/${encodeURIComponent(m.id)}`;
   $('detail').innerHTML = `
     <div class="toolbar"><button class="btn" id="back-lib">← Назад</button>
-      ${remote ? '<button class="btn" id="add-lib">＋ В библиотеку</button>' : '<button class="btn" id="remove-lib">Удалить</button>'}
+      ${remote ? '<button class="btn" id="add-lib">＋ В библиотеку</button>' : '<button class="btn" id="refresh-lib">↻ Главы</button><button class="btn" id="remove-lib">Удалить</button>'}
       <button class="btn accent" id="download-all">⬇ Скачать всё</button></div>
     <div class="detail-head">
       <img class="detail-cover" src="${esc(baseUrl(cover))}" alt="" onerror="this.style.visibility='hidden'">
@@ -514,6 +581,7 @@ function renderDetail(data, coverOverride, remote=false){
   $('download-all').onclick = () => downloadAll();
   if(remote && $('add-lib')) $('add-lib').onclick = () => addToLibrary();
   if(!remote && $('remove-lib')) $('remove-lib').onclick = () => removeFromLibrary(m.id);
+  if(!remote && $('refresh-lib')) $('refresh-lib').onclick = () => refreshLibrary(m.id);
   document.querySelectorAll('.chapter').forEach(el => el.onclick = () => openChapter(el.dataset.id));
   document.querySelectorAll('.dl').forEach(el => el.onclick = async (event) => {
     event.stopPropagation();
@@ -568,8 +636,15 @@ async function addToLibrary(){
     toast('Не удалось добавить: '+e.message);
   }
 }
-async function removeFromLibrary(id){
-  if(!window.confirm('Удалить тайтл и скачанные главы с телефона?')) return;
+async function refreshLibrary(id){
+  toast('Обновляю главы…');
+  try{
+    const data = await api('/api/manga/refresh?id='+encodeURIComponent(id));
+    renderDetail(data, null, false);
+    toast('Главы обновлены');
+  }catch(e){ toast('Не удалось обновить: '+e.message); }
+}
+async function removeFromLibrary(id){  if(!window.confirm('Удалить тайтл и скачанные главы с телефона?')) return;
   try{
     await api('/api/remove?id='+encodeURIComponent(id));
     state.library = [];

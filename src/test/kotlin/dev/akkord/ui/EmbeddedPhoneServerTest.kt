@@ -34,9 +34,9 @@ class EmbeddedPhoneServerTest {
                 ),
                 listOf(Chapter(id = "phone:embedded:1", mangaId = "phone:embedded", url = "", name = "Глава 1")),
             )
-            val page = get("http://127.0.0.1:8787/mobile")
-            val library = get("http://127.0.0.1:8787/api/library")
-            val sources = get("http://127.0.0.1:8787/api/sources")
+            val page = get("${base(vm)}/mobile")
+            val library = get("${base(vm)}/api/library")
+            val sources = get("${base(vm)}/api/sources")
             assertTrue(page.contains("Akkord"), "mobile page should load from embedded server")
             assertTrue(page.contains("Источники"), "mobile page should expose sources tab")
             assertTrue(page.contains("Офлайн"), "mobile page should expose offline shelf")
@@ -45,6 +45,15 @@ class EmbeddedPhoneServerTest {
         } finally {
             vm.close()
         }
+    }
+
+    private fun base(vm: AppViewModel): String {
+        repeat(60) {
+            val status = vm.mobileServerStatus.value
+            if (status.startsWith("http")) return status.substringBefore("/mobile")
+            Thread.sleep(100)
+        }
+        error("embedded phone server did not start: ${vm.mobileServerStatus.value}")
     }
 
     private fun get(url: String): String {
