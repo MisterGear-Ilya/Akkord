@@ -1,9 +1,9 @@
-# Akkord Mobile APK
+﻿# Akkord Mobile APK
 
 Готовый APK:
 
 ```text
-release\AkkordMobile-5.1.apk
+release\AkkordMobile-5.2.apk
 ```
 
 Он также лежит в GitHub Releases:
@@ -12,7 +12,7 @@ https://github.com/MisterGear-Ilya/Akkord/releases
 
 ## 1. Установка на телефон
 
-1. Скачай `AkkordMobile-5.1.apk` на телефон.
+1. Скачай `AkkordMobile-5.2.apk` на телефон.
 2. Открой файл.
 3. Разреши установку из этого источника, если Android спросит.
 4. Запусти **Akkord**.
@@ -83,3 +83,4 @@ android\app\build\outputs\apk\debug\app-debug.apk
 - кэшировать главы в телефоне;
 - добавить тёмную иконку и экран загрузки;
 - позже — полноценный Compose-клиент.
+

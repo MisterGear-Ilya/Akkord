@@ -2,6 +2,7 @@
 
 import dev.akkord.audio.ChapterScore
 import dev.akkord.audio.CodeNarrator
+import dev.akkord.audio.LocalAiMoodAnalyzer
 import dev.akkord.audio.Mood
 import dev.akkord.audio.MusicTrack
 import dev.akkord.audio.ScoreEngine
@@ -123,6 +124,10 @@ class AppViewModel(
     val linkPreview = MutableStateFlow<LinkPreview?>(null)
     val linkImportBusy = MutableStateFlow(false)
     val linkImportError = MutableStateFlow<String?>(null)
+    val mangaTextBusy = MutableStateFlow(false)
+    val mangaTextProgress = MutableStateFlow(0 to 0)
+    val mangaTextError = MutableStateFlow<String?>(null)
+    val mangaTextPreview = MutableStateFlow<MangaTextExport?>(null)
     private var narrationJob: Job? = null
 
     private val catalogCoordinator = CatalogCoordinator(repo, scope, ::notify, ::go)
@@ -350,6 +355,158 @@ class AppViewModel(
         linkPreview.value = null
         linkImportError.value = null
         linkImportBusy.value = false
+    }
+
+    /** OCR текущей главы манги: страницы -> читаемый текст. */
+    fun extractMangaText() {
+        val current = reader.value ?: run {
+            notify("Открой главу манги")
+            return
+        }
+        if (current.payload.kind != ContentKind.MANGA) {
+            notify("Это не манга: текст уже есть в файле")
+            return
+        }
+        if (current.payload.images.isEmpty()) {
+            notify("В главе нет страниц для распознавания")
+            return
+        }
+        if (mangaTextBusy.value) return
+        mangaTextBusy.value = true
+        mangaTextError.value = null
+        mangaTextPreview.value = null
+        mangaTextProgress.value = 0 to current.payload.images.size
+        scope.launch {
+            val settings = repo.settings
+            val pages = withContext(Dispatchers.IO) {
+                LocalAiMoodAnalyzer.transcribeImages(
+                    refs = current.payload.images,
+                    endpoint = settings.aiEndpoint,
+                    model = settings.aiModel,
+                    context = "${current.manga.title} · ${current.chapter.name}",
+                    onProgress = { done, total ->
+                        mangaTextProgress.value = done to total
+                    },
+                )
+            }
+            if (pages == null) {
+                mangaTextError.value = LocalAiMoodAnalyzer.lastError
+                    ?: "Не удалось распознать текст. Проверь Ollama и vision-модель."
+                mangaTextBusy.value = false
+                return@launch
+            }
+            val text = pages.mapNotNull { page ->
+                page.text.takeIf { it.isNotBlank() }?.let { "## Страница ${page.pageNumber}\n\n$it" }
+            }.joinToString("\n\n")
+            if (text.isBlank()) {
+                mangaTextError.value = "Модель не нашла текст на страницах"
+            } else {
+                mangaTextPreview.value = MangaTextExport(
+                    title = "${current.manga.title} · ${current.chapter.name}",
+                    text = text,
+                    pages = pages.count { it.text.isNotBlank() },
+                )
+            }
+            mangaTextBusy.value = false
+        }
+    }
+
+    /** OCR всех скачанных глав текущей манги — получается текстовая книга. */
+    fun extractMangaBook() {
+        val current = reader.value ?: run {
+            notify("Открой главу манги")
+            return
+        }
+        val chapters = repo.chaptersOf(current.manga.id)
+        val payloads = chapters.mapNotNull { chapter ->
+            repo.offlinePayload(chapter.id)
+                ?.takeIf { it.kind == ContentKind.MANGA && it.images.isNotEmpty() }
+                ?.let { chapter to it }
+        }
+        if (payloads.isEmpty()) {
+            notify("Скачай главы офлайн, чтобы собрать книгу")
+            return
+        }
+        if (mangaTextBusy.value) return
+        val totalPages = payloads.sumOf { it.second.images.size }
+        mangaTextBusy.value = true
+        mangaTextError.value = null
+        mangaTextPreview.value = null
+        mangaTextProgress.value = 0 to totalPages
+        scope.launch {
+            val settings = repo.settings
+            val book = StringBuilder()
+            var done = 0
+            var recognizedPages = 0
+            var failedChapters = 0
+            for ((chapter, payload) in payloads) {
+                val pages = withContext(Dispatchers.IO) {
+                    LocalAiMoodAnalyzer.transcribeImages(
+                        refs = payload.images,
+                        endpoint = settings.aiEndpoint,
+                        model = settings.aiModel,
+                        context = "${current.manga.title} · ${chapter.name}",
+                        onProgress = { chapterDone, _ ->
+                            mangaTextProgress.value = (done + chapterDone) to totalPages
+                        },
+                    )
+                }
+                done += payload.images.size
+                mangaTextProgress.value = done to totalPages
+                if (pages == null) {
+                    failedChapters++
+                    continue
+                }
+                val text = pages.mapNotNull { page ->
+                    page.text.takeIf { it.isNotBlank() }?.let { "### Страница ${page.pageNumber}\n\n$it" }
+                }.joinToString("\n\n")
+                if (text.isNotBlank()) {
+                    book.append("# ").append(chapter.name).append("\n\n").append(text).append("\n\n")
+                    recognizedPages += pages.count { it.text.isNotBlank() }
+                }
+            }
+            if (book.isBlank()) {
+                mangaTextError.value = LocalAiMoodAnalyzer.lastError
+                    ?: "Не удалось распознать текст ни в одной главе"
+            } else {
+                mangaTextPreview.value = MangaTextExport(
+                    title = "${current.manga.title} · книга",
+                    text = book.toString(),
+                    pages = recognizedPages,
+                )
+                if (failedChapters > 0) {
+                    mangaTextError.value = "Не удалось обработать глав: $failedChapters"
+                }
+            }
+            mangaTextBusy.value = false
+        }
+    }
+
+    fun saveMangaText() {        val preview = mangaTextPreview.value ?: return
+        val safeName = preview.title
+            .replace(Regex("[\\\\/:*?\"<>|]+"), "_")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(80)
+            .ifBlank { "akkord-text" }
+        val dir = Media.root.resolve("exports")
+        runCatching {
+            Files.createDirectories(dir)
+            val file = dir.resolve("$safeName.txt")
+            Files.write(file, preview.text.toByteArray(Charsets.UTF_8))
+            mangaTextPreview.value = preview.copy(savedPath = file.toString())
+            notify("Текст сохранён: $file")
+            runCatching { Desktop.getDesktop().open(dir.toFile()) }
+        }.onFailure { error ->
+            mangaTextError.value = "Не удалось сохранить файл: ${error.message}"
+        }
+    }
+
+    fun clearMangaText() {
+        mangaTextPreview.value = null
+        mangaTextError.value = null
+        mangaTextBusy.value = false
+        mangaTextProgress.value = 0 to 0
     }
 
     fun close() {

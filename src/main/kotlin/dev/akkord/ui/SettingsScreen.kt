@@ -1,4 +1,4 @@
-package dev.akkord.ui
+﻿package dev.akkord.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -1088,7 +1088,7 @@ fun SettingsScreen(vm: AppViewModel, state: AppState) {
 
         Section("О приложении", null, visible = show("Данные")) {
             Text(
-                "Akkord 5.1 · ${state.mangas.size} тайтлов · ${state.chapters.size} глав",
+                "Akkord 5.2 · ${state.mangas.size} тайтлов · ${state.chapters.size} глав",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(6.dp))
@@ -1368,6 +1368,7 @@ private fun SliderRow(
         )
     }
 }
+
 
 
 

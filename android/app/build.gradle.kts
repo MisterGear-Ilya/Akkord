@@ -1,4 +1,4 @@
-plugins {
+﻿plugins {
     id("com.android.application")
 }
 
@@ -10,8 +10,8 @@ android {
         applicationId = "dev.akkord.mobile"
         minSdk = 24
         targetSdk = 35
-        versionCode = 51
-        versionName = "5.1"
+        versionCode = 52
+        versionName = "5.2"
     }
 
     buildTypes {
@@ -25,3 +25,4 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+

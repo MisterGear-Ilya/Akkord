@@ -6,18 +6,21 @@
 
 Стек: Kotlin, Compose Desktop, JDK 17+. Формат локальной библиотеки вдохновлён Local source из Mihon.
 
-Репозиторий: https://github.com/MisterGear-Ilya/Akkord · APK: https://github.com/MisterGear-Ilya/Akkord/releases/tag/v5.1-mobile · Архив версий 1–17: [versions/README_RU.md](versions/README_RU.md) · Телефон: [MOBILE_RU.md](MOBILE_RU.md)
+Репозиторий: https://github.com/MisterGear-Ilya/Akkord · APK: https://github.com/MisterGear-Ilya/Akkord/releases/tag/v5.2-mobile · Архив версий 1–17: [versions/README_RU.md](versions/README_RU.md) · Телефон: [MOBILE_RU.md](MOBILE_RU.md)
 
-## Akkord 5.1 — Mobile & Music
+## Akkord 5.2 — Manga Book
 
-Версия 5.1 добавляет три вещи:
+Версия 5.2 делает мангу текстовой и показывает, что происходит с картинками.
 
-- **Akkord Mobile** — веб-читалка для телефона. Сервер отдаёт библиотеку с компьютера, главы, текст и страницы манги.
-- **Ручной и автоматический жанр музыки** — новый трек получает жанр по тегам, названию и BPM; жанр можно исправить вручную.
-- **Сервер** — `/mobile`, `/api/library`, `/api/chapter` и партитура в одном процессе.
+- **Манга в текст** — OCR страниц через локальную vision-модель Ollama. Текст можно прочитать, сохранить в `.txt` или собрать книгу по всем скачанным главам.
+- **Спецэффекты** — кнопка в читалке включает кинематографичный слой и HUD пайплайна.
+- **Видимый пайплайн картинок** — время декодирования, кэш, память, ошибки и предупреждение «медленно > 800 мс».
+- **APK** — готовый `release/AkkordMobile-5.2.apk` и GitHub Releases.
+- **Сервер** — мобильная библиотека, главы и партитура одной командой.
 
-Для телефона: **APK** `release/AkkordMobile-5.1.apk` или `http://<IP-компьютера>:8787/mobile`. Подробно — [MOBILE_RU.md](MOBILE_RU.md) и [ANDROID_APK_RU.md](ANDROID_APK_RU.md).
+Для телефона: **APK** `release/AkkordMobile-5.2.apk` или `http://<IP-компьютера>:8787/mobile`. Подробно — [MOBILE_RU.md](MOBILE_RU.md) и [ANDROID_APK_RU.md](ANDROID_APK_RU.md).
 
+- Полный список 5.2: [UPDATE_5.2_RU.md](UPDATE_5.2_RU.md)
 - Полный список 5.1: [UPDATE_5.1_RU.md](UPDATE_5.1_RU.md)
 - Полный список 5.0: [UPDATE_5.0_RU.md](UPDATE_5.0_RU.md)
 - Серверные партитуры: [SCORE_SERVER_RU.md](SCORE_SERVER_RU.md)
@@ -56,7 +59,7 @@
 
 ## Phase 6 — Design System & Personalization
 
-Подробный состав изменений и проверки: [PHASE6_DESIGN_SYSTEM_RU.md](PHASE6_DESIGN_SYSTEM_RU.md). Текущая версия проекта: **5.1.0**. Обновление каталога: [CATALOG_REDESIGN_RU.md](CATALOG_REDESIGN_RU.md). Исправления фильтрации и локального AI: [CATALOG_AI_FIX_1.7.2_RU.md](CATALOG_AI_FIX_1.7.2_RU.md).
+Подробный состав изменений и проверки: [PHASE6_DESIGN_SYSTEM_RU.md](PHASE6_DESIGN_SYSTEM_RU.md). Текущая версия проекта: **5.2.0**. Обновление каталога: [CATALOG_REDESIGN_RU.md](CATALOG_REDESIGN_RU.md). Исправления фильтрации и локального AI: [CATALOG_AI_FIX_1.7.2_RU.md](CATALOG_AI_FIX_1.7.2_RU.md).
 
 - **Динамическая тема:** Midnight, AMOLED и Graphite; акценты Lavender, Mint, Rose и Sky. Новые настройки сохраняются в `db.json`, старые базы получают значения по умолчанию.
 - **Адаптивная навигация:** боковая панель автоматически переходит в компактный режим на узких окнах; можно закрепить компактный вид в настройках.
@@ -276,6 +279,7 @@ src/test/     unit- и UI-тесты
 ## Akkord 1.9.4
 
 Vision-анализ манхвы отправляет каждую страницу отдельным запросом. Если отдельное изображение превышает контекст модели, оно автоматически уменьшается и отправляется повторно. При недоступности Vision используется помеченный локальный резервный анализ LA.
+
 
 
 

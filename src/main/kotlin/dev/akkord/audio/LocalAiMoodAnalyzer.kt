@@ -650,6 +650,82 @@ object LocalAiMoodAnalyzer {
         }
     }
 
+    /**
+     * OCR страниц манги/манхвы локальной vision-моделью.
+     * Возвращает текст по страницам; пустые страницы остаются с пустым текстом.
+     */
+    data class PageText(
+        val pageNumber: Int,
+        val text: String,
+    )
+
+    suspend fun transcribeImages(
+        refs: List<String>,
+        endpoint: String,
+        model: String,
+        context: String = "",
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): List<PageText>? = withContext(Dispatchers.IO) {
+        lastError = null
+        lastUsedModel = null
+        if (refs.isEmpty()) {
+            lastError = "Нет страниц для распознавания"
+            return@withContext null
+        }
+        val visionModel = resolveModel(endpoint, model, needVision = true)
+        if (visionModel == null) {
+            lastError = "Для распознавания текста нужна vision-модель Ollama. Установи qwen2.5vl:3b."
+            return@withContext null
+        }
+        val pages = ArrayList<PageText>(refs.size)
+        var failed = 0
+        refs.forEachIndexed { index, ref ->
+            onProgress(index, refs.size)
+            val text = runCatching {
+                val page = preparePage(ref, index + 1)
+                val prompt = """
+                    Распознай весь читаемый текст на этой странице манги/манхвы.
+                    Сохраняй порядок чтения. Не описывай рисунок, не добавляй свои мысли.
+                    Если текста нет — ответь ровно [NO_TEXT].
+                    Контекст произведения: ${context.take(500)}
+                """.trimIndent()
+                val (response, usedModel) = chatWithVisionPage(
+                    endpoint = endpoint,
+                    requested = visionModel,
+                    page = page,
+                    prompt = prompt,
+                    system = "Ты OCR для манги. Возвращай только распознанный текст, без описаний и комментариев.",
+                    schema = null,
+                )
+                lastUsedModel = usedModel
+                cleanOcrText(response)
+            }.getOrElse { error ->
+                failed++
+                ""
+            }
+            pages += PageText(index + 1, text)
+        }
+        onProgress(refs.size, refs.size)
+        if (failed == refs.size) {
+            lastError = "Не удалось распознать ни одну страницу"
+            null
+        } else {
+            pages
+        }
+    }
+
+    private fun cleanOcrText(raw: String): String {
+        val text = raw
+            .replace("```", "")
+            .replace(Regex("^\\s*(текст|ocr)\\s*:\\s*", RegexOption.IGNORE_CASE), "")
+            .replace("[NO_TEXT]", "")
+            .lines()
+            .joinToString("\n") { it.trim() }
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
+        return text
+    }
+
     private fun buildVisualPagePrompt(
         pageNumber: Int,
         fragmentIndex: Int,

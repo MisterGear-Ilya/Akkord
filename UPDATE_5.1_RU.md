@@ -1,4 +1,4 @@
-# Akkord 5.1 — Mobile & Music
+﻿# Akkord 5.1 — Mobile & Music
 
 Версия 5.1 делает три практичные вещи: телефон, сервер и жанры музыки.
 
@@ -8,7 +8,7 @@
 
 Готовый APK:
 
-**https://github.com/MisterGear-Ilya/Akkord/releases/tag/v5.1-mobile**
+**https://github.com/MisterGear-Ilya/Akkord/releases/tag/v5.2-mobile**
 
 Или `release/AkkordMobile-5.1.apk` в архиве.
 
@@ -123,3 +123,4 @@ http://192.168.x.x:8787/mobile
 Сервер/телефон: `D:\Kyrcach\START_AKKORD_SERVER.bat`
 
 Архив: `D:\Kyrcach\Akkord18_Anime_5.1.zip`.
+

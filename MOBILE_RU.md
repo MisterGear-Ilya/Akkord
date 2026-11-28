@@ -1,4 +1,4 @@
-# Akkord на телефоне
+﻿# Akkord на телефоне
 
 Начинаем с мобильной веб-версии: её можно открыть на Android/iPhone прямо
 сейчас, без установки APK. Она читает библиотеку с компьютера через сервер
@@ -84,8 +84,9 @@ http://192.168.1.42:8787/mobile
 
 Готовый APK уже собран и лежит в GitHub Releases:
 
-**https://github.com/MisterGear-Ilya/Akkord/releases/tag/v5.1-mobile**
+**https://github.com/MisterGear-Ilya/Akkord/releases/tag/v5.2-mobile**
 
-И в архиве: `release/AkkordMobile-5.1.apk`.
+И в архиве: `release/AkkordMobile-5.2.apk`.
 
 Инструкция: [ANDROID_APK_RU.md](ANDROID_APK_RU.md).
+

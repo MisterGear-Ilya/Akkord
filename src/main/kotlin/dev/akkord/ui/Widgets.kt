@@ -475,16 +475,24 @@ fun PageImage(ref: String, modifier: Modifier = Modifier) {
     var retry by remember(ref) { mutableStateOf(0) }
 
     LaunchedEffect(ref, retry) {
-        if (bitmap != null) return@LaunchedEffect
+        if (bitmap != null) {
+            ImagePipelineMonitor.ready(ref, bitmap!!, 0L, cacheHit = true)
+            return@LaunchedEffect
+        }
         failed = false
+        ImagePipelineMonitor.start(ref)
+        val started = System.nanoTime()
         val loaded = withContext(Dispatchers.IO) {
             runCatching { SkiaImage.makeFromEncoded(Media.resolve(ref)).toComposeImageBitmap() }.getOrNull()
         }
+        val millis = (System.nanoTime() - started) / 1_000_000L
         if (loaded != null) {
             BitmapCache.put(ref, loaded)
             bitmap = loaded
+            ImagePipelineMonitor.ready(ref, loaded, millis, cacheHit = false)
         } else {
             failed = true
+            ImagePipelineMonitor.failed(ref, millis, "decode failed")
         }
     }
 
@@ -534,16 +542,24 @@ fun PageImageFit(ref: String, modifier: Modifier = Modifier) {
     var retry by remember(ref) { mutableStateOf(0) }
 
     LaunchedEffect(ref, retry) {
-        if (bitmap != null) return@LaunchedEffect
+        if (bitmap != null) {
+            ImagePipelineMonitor.ready(ref, bitmap!!, 0L, cacheHit = true)
+            return@LaunchedEffect
+        }
         failed = false
+        ImagePipelineMonitor.start(ref)
+        val started = System.nanoTime()
         val loaded = withContext(Dispatchers.IO) {
             runCatching { SkiaImage.makeFromEncoded(Media.resolve(ref)).toComposeImageBitmap() }.getOrNull()
         }
+        val millis = (System.nanoTime() - started) / 1_000_000L
         if (loaded != null) {
             BitmapCache.put(ref, loaded)
             bitmap = loaded
+            ImagePipelineMonitor.ready(ref, loaded, millis, cacheHit = false)
         } else {
             failed = true
+            ImagePipelineMonitor.failed(ref, millis, "decode failed")
         }
     }
 

@@ -13,6 +13,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -116,6 +118,9 @@ fun ReaderScreen(vm: AppViewModel) {
     var showChapters by remember { mutableStateOf(false) }
     var showReadingMode by remember { mutableStateOf(false) }
     var showShortcuts by remember { mutableStateOf(false) }
+    var showMangaText by remember { mutableStateOf(false) }
+    var specialEffects by remember { mutableStateOf(false) }
+    val imageEntries by ImagePipelineMonitor.entries.collectAsState()
     var readerBarVisible by remember { mutableStateOf(true) }
 
     val state = reader
@@ -161,6 +166,7 @@ fun ReaderScreen(vm: AppViewModel) {
                     showChapters -> showChapters = false
                     showReadingMode -> showReadingMode = false
                     showShortcuts -> showShortcuts = false
+                    showMangaText -> showMangaText = false
                     showAssistant -> {
                         vm.closeAssistant()
                         showAssistant = false
@@ -189,6 +195,9 @@ fun ReaderScreen(vm: AppViewModel) {
                     onServerScore = { vm.reanalyzeScore() },
                     onPresentation = { vm.applyPresentationScore() },
                     onShortcuts = { showShortcuts = true },
+                    onMangaText = { showMangaText = true },
+                    effectsEnabled = specialEffects,
+                    onEffects = { specialEffects = !specialEffects },
                     onScore = { showScore = true },
                     onSound = { showSound = true },
                     onAssistant = {
@@ -232,6 +241,13 @@ fun ReaderScreen(vm: AppViewModel) {
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }
+                }
+                if (specialEffects) {
+                    SpecialEffectsOverlay(Modifier.matchParentSize())
+                    ImagePipelineHud(
+                        entries = imageEntries,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp),
+                    )
                 }
             }
         }
@@ -322,6 +338,14 @@ fun ReaderScreen(vm: AppViewModel) {
         if (showShortcuts) {
             ReaderKeysDialog(onClose = { showShortcuts = false })
         }
+
+        if (showMangaText) {
+            MangaTextDialog(
+                vm = vm,
+                pageCount = state.payload.images.size,
+                onClose = { showMangaText = false },
+            )
+        }
     }
 }
 
@@ -385,6 +409,7 @@ private fun ReaderAiStatus(status: String) {
 
 // ------------------------------------------------------------------ верхняя панель
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReaderBar(
     vm: AppViewModel,
@@ -402,6 +427,9 @@ private fun ReaderBar(
     onServerScore: () -> Unit,
     onPresentation: () -> Unit,
     onShortcuts: () -> Unit,
+    onMangaText: () -> Unit,
+    effectsEnabled: Boolean,
+    onEffects: () -> Unit,
     onScore: () -> Unit,
     onSound: () -> Unit,
     onAssistant: () -> Unit,
@@ -449,11 +477,13 @@ private fun ReaderBar(
             TextButton(onClick = onHide) { Text("Скрыть панель") }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            itemVerticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
+            TextButton(onClick = onPresentation) { Text("Akkord", color = Accent) }
             ModeChip(
                 if (readingMode.usesAi) "ИИ: включён" else "ИИ: обычное чтение",
                 readingMode.usesAi,
@@ -471,7 +501,9 @@ private fun ReaderBar(
             if (state.payload.kind == ContentKind.MANGA) {
                 ModeChip("Страница", mode == ReadingMode.PAGED) { onMode(ReadingMode.PAGED) }
                 ModeChip("Лента", mode == ReadingMode.WEBTOON) { onMode(ReadingMode.WEBTOON) }
+                OutlinedButton(onClick = onMangaText) { Text("В текст") }
             }
+            ModeChip("Спецэффекты", effectsEnabled) { onEffects() }
             Text(
                 "♪ ${musicLabel ?: "тишина"}",
                 color = if (settings.musicEnabled) Amber else TextDim,
@@ -496,7 +528,6 @@ private fun ReaderBar(
             HeroAssistantButton(heroName = heroName, heroRole = heroRole, onClick = onAssistant)
             OutlinedButton(onClick = onChapters) { Text("Главы") }
             OutlinedButton(onClick = onScore) { Text("Партитура") }
-            TextButton(onClick = onPresentation) { Text("Akkord", color = Accent) }
         }
 
         if (pageCount > 0) {
