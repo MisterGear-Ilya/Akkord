@@ -59,6 +59,7 @@ import dev.akkord.core.ReadingMode
 import dev.akkord.auth.Privilege
 import dev.akkord.audio.ScoreProvider
 import dev.akkord.audio.MusicTrack
+import dev.akkord.data.AiBackend
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -72,6 +73,7 @@ fun SettingsScreen(vm: AppViewModel, state: AppState) {
     val musicTracks by vm.musicTracks.collectAsState()
     val musicLibraryStatus by vm.musicLibraryStatus.collectAsState()
     val scoreServerStatus by vm.scoreServerStatus.collectAsState()
+    val opencodeStatus by vm.opencodeStatus.collectAsState()
     var selectedGroup by remember { mutableStateOf("Обзор") }
     var genreTrack by remember { mutableStateOf<MusicTrack?>(null) }
     val settingsScroll = rememberScrollState()
@@ -632,6 +634,80 @@ fun SettingsScreen(vm: AppViewModel, state: AppState) {
             scoreServerStatus?.takeIf { it.isNotBlank() }?.let {
                 Spacer(Modifier.height(6.dp))
                 Text(it, color = TextDim, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+
+        Section("AI-бэкенд", "Ollama локально или OpenCode через OpenAI-совместимый endpoint", visible = show("ИИ")) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                AiBackend.entries.forEach { backend ->
+                    FilterChip(
+                        selected = settings.aiBackend == backend,
+                        onClick = { vm.setSettings(settings.copy(aiBackend = backend)) },
+                        label = { Text(backend.label) },
+                    )
+                }
+            }
+            Text(settings.aiBackend.description, color = TextDim, style = MaterialTheme.typography.labelSmall)
+            if (settings.aiBackend == AiBackend.OPENCODE) {
+                Spacer(Modifier.height(8.dp))
+                var endpoint by remember(settings.opencodeEndpoint) { mutableStateOf(settings.opencodeEndpoint) }
+                var model by remember(settings.opencodeModel) { mutableStateOf(settings.opencodeModel) }
+                var key by remember(settings.opencodeApiKey) { mutableStateOf(settings.opencodeApiKey) }
+                OutlinedTextField(
+                    value = endpoint,
+                    onValueChange = { endpoint = it },
+                    label = { Text("OpenCode endpoint") },
+                    placeholder = { Text("http://127.0.0.1:4096/v1") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = model,
+                    onValueChange = { model = it },
+                    label = { Text("Модель OpenCode") },
+                    placeholder = { Text("например, opencode/default") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = key,
+                    onValueChange = { key = it },
+                    label = { Text("API key (необязательно)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = {
+                        vm.setSettings(
+                            settings.copy(
+                                opencodeEndpoint = endpoint.trim(),
+                                opencodeModel = model.trim(),
+                                opencodeApiKey = key.trim(),
+                            ),
+                        )
+                        vm.checkOpenCode()
+                    }) { Text("Сохранить и проверить") }
+                    OutlinedButton(onClick = { vm.checkOpenCode() }) { Text("Проверить OpenCode") }
+                    Text(
+                        opencodeStatus ?: "OpenCode используется помощником, OCR и партитурой",
+                        color = TextDim,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Text(
+                    "Endpoint должен поддерживать POST /v1/chat/completions. " +
+                        "Тогда OpenCode отвечает как ИИ: вопросы по книге, OCR страниц манги и текстовая партитура.",
+                    color = TextDim,
+                    style = MaterialTheme.typography.labelSmall,
+                )
             }
         }
 

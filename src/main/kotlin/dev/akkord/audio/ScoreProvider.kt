@@ -40,6 +40,11 @@ enum class ScoreProvider(
         "OLLAMA",
         "Локальная нейросеть: точнее, но требует запущенную модель.",
     ),
+    OPENCODE_AI(
+        "OpenCode AI",
+        "OPENCODE_AI",
+        "OpenCode через OpenAI-совместимый endpoint: помощник, OCR и партитура.",
+    ),
     SERVER(
         "Сервер",
         "SERVER",

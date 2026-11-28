@@ -58,6 +58,12 @@ data class Settings(
     val aiEndpoint: String = "http://127.0.0.1:11434",
     /** Пустая строка — автоматически выбрать подходящую установленную модель. */
     val aiModel: String = "",
+    /** OLLAMA или OPENCODE. */
+    val aiBackend: AiBackend = AiBackend.OLLAMA,
+    /** OpenAI-совместимый endpoint OpenCode. */
+    val opencodeEndpoint: String = "http://127.0.0.1:4096/v1",
+    val opencodeModel: String = "",
+    val opencodeApiKey: String = "",
     /** Кто выбирает партитуру: AUTO, PRESENTER, LOCAL, OLLAMA или SERVER. */
     val scoreProvider: ScoreProvider = ScoreProvider.AUTO,
     /** Сервер, который возвращает готовую партитуру главы. */

@@ -1,5 +1,6 @@
 package dev.akkord.audio
 
+import dev.akkord.data.AiBackend
 import dev.akkord.data.Media
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -510,6 +511,19 @@ object LocalAiMoodAnalyzer {
     ): CompletionResult? = withContext(Dispatchers.IO) {
         lastError = null
         lastUsedModel = null
+        if (AiRuntime.backend == AiBackend.OPENCODE) {
+            val result = OpenCodeAiClient.completeTextDetailed(
+                prompt = prompt,
+                endpoint = AiRuntime.openCodeEndpoint,
+                model = AiRuntime.openCodeModel,
+                apiKey = AiRuntime.openCodeApiKey,
+                system = system,
+                maxChars = maxChars,
+            )
+            lastError = OpenCodeAiClient.lastError
+            lastUsedModel = OpenCodeAiClient.lastUsedModel
+            return@withContext result
+        }
         if (prompt.isBlank()) return@withContext null
         val requested = model.ifBlank {
             resolveModel(endpoint, requested = "", needVision = false).orEmpty()
@@ -668,6 +682,19 @@ object LocalAiMoodAnalyzer {
     ): List<PageText>? = withContext(Dispatchers.IO) {
         lastError = null
         lastUsedModel = null
+        if (AiRuntime.backend == AiBackend.OPENCODE) {
+            val result = OpenCodeAiClient.transcribeImages(
+                refs = refs,
+                endpoint = AiRuntime.openCodeEndpoint,
+                model = AiRuntime.openCodeModel,
+                apiKey = AiRuntime.openCodeApiKey,
+                context = context,
+                onProgress = onProgress,
+            )
+            lastError = OpenCodeAiClient.lastError
+            lastUsedModel = OpenCodeAiClient.lastUsedModel
+            return@withContext result
+        }
         if (refs.isEmpty()) {
             lastError = "Нет страниц для распознавания"
             return@withContext null

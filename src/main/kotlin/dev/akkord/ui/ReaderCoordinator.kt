@@ -2,6 +2,7 @@
 
 import dev.akkord.audio.AudioController
 import dev.akkord.audio.LocalAiMoodAnalyzer
+import dev.akkord.audio.OpenCodeAiClient
 import dev.akkord.audio.ChapterScore
 import dev.akkord.audio.AkkordPresenterScoreComposer
 import dev.akkord.audio.ScoreComposer
@@ -329,12 +330,15 @@ internal class ReaderCoordinator(
                 contentKind = payload.kind,
                 existing = existing,
             )
+        val openCodeWanted = provider == ScoreProvider.OPENCODE_AI &&
+            titleMode.usesAi &&
+            existing?.analysisEngine?.startsWith("opencode-ai:") != true
         val wantsAi = titleMode.usesAi && (
-            (remoteWanted && !hasServerScore) || localAiWanted
+            (remoteWanted && !hasServerScore) || localAiWanted || openCodeWanted
             )
         val initialScore = when {
             !titleMode.usesAi -> rulesScore(chapter, payload, scoreHint(manga))
-            provider in setOf(ScoreProvider.PRESENTER, ScoreProvider.PRESENTER_AUTO) ->
+            provider in setOf(ScoreProvider.PRESENTER, ScoreProvider.OPENCODE_AI, ScoreProvider.PRESENTER_AUTO) ->
                 AkkordPresenterScoreComposer.presentationScore(chapter.id, payload, chapter.name, scoreHint(manga))
             provider == ScoreProvider.LOCAL -> rulesScore(chapter, payload, scoreHint(manga))
             else -> existing?.takeIf { it.segments.isNotEmpty() }
@@ -360,6 +364,8 @@ internal class ReaderCoordinator(
             } else {
                 "Akkord Auto: презентационная партитура"
             }
+        } else if (provider == ScoreProvider.OPENCODE_AI) {
+            aiStatus.value = "OPENCODE AI: партитура для показа готова, уточняю…"
         } else if (provider == ScoreProvider.LOCAL) {
             aiStatus.value = "RULES: выбран локальный алгоритм без нейросети"
         } else if (remoteWanted) {
@@ -438,6 +444,26 @@ internal class ReaderCoordinator(
             }
             ScoreProvider.SERVER -> requestRemoteScore(chapter, manga, payload)
                 ?: rulesScore(chapter, payload, hint)
+            ScoreProvider.OPENCODE_AI -> {
+                aiStatus.value = "OPENCODE AI: запрашиваю партитуру…"
+                val settings = repo.settings
+                val score = OpenCodeAiClient.analyzeScore(
+                    chapterId = chapter.id,
+                    payload = payload,
+                    chapterName = chapter.name,
+                    hint = hint,
+                    endpoint = settings.opencodeEndpoint,
+                    model = settings.opencodeModel,
+                    apiKey = settings.opencodeApiKey,
+                )
+                if (score != null) {
+                    aiStatus.value = "OPENCODE AI: партитура получена · ${OpenCodeAiClient.lastUsedModel ?: settings.opencodeModel}"
+                    score
+                } else {
+                    aiStatus.value = "OPENCODE AI: ${OpenCodeAiClient.lastError ?: "нет ответа"} · презентационная партитура"
+                    AkkordPresenterScoreComposer.presentationScore(chapter.id, payload, chapter.name, hint)
+                }
+            }
             ScoreProvider.OLLAMA -> localAiScore(chapter, manga, payload, hint)
             ScoreProvider.AUTO -> requestRemoteScore(chapter, manga, payload)
                 ?: localAiScore(chapter, manga, payload, hint)

@@ -1,5 +1,6 @@
 ﻿package dev.akkord.ui
 
+import dev.akkord.audio.AiRuntime
 import dev.akkord.audio.ChapterScore
 import dev.akkord.audio.CodeNarrator
 import dev.akkord.audio.LocalAiMoodAnalyzer
@@ -121,6 +122,7 @@ class AppViewModel(
     val accountBusy = MutableStateFlow(false)
     val accountError = MutableStateFlow<String?>(null)
     val scoreServerStatus = MutableStateFlow<String?>(null)
+    val opencodeStatus = MutableStateFlow<String?>(null)
     val linkPreview = MutableStateFlow<LinkPreview?>(null)
     val linkImportBusy = MutableStateFlow(false)
     val linkImportError = MutableStateFlow<String?>(null)
@@ -1096,9 +1098,36 @@ class AppViewModel(
     fun setSettings(value: Settings) {
         val previous = repo.settings
         repo.applySettings(value)
+        syncAiRuntime(value)
         val aiConfigurationChanged = previous.aiEndpoint != value.aiEndpoint || previous.aiModel != value.aiModel
         if (value.aiEnabled && (!previous.aiEnabled || aiConfigurationChanged) && value.musicLibraryRoot.isNotBlank()) {
             rescanMusicLibrary(silent = true)
+        }
+    }
+
+    private fun syncAiRuntime(settings: Settings) {
+        AiRuntime.backend = settings.aiBackend
+        AiRuntime.openCodeEndpoint = settings.opencodeEndpoint
+        AiRuntime.openCodeModel = settings.opencodeModel
+        AiRuntime.openCodeApiKey = settings.opencodeApiKey
+    }
+
+    fun checkOpenCode() {
+        val settings = repo.settings
+        opencodeStatus.value = "Проверяю OpenCode…"
+        scope.launch {
+            val ok = runCatching {
+                dev.akkord.audio.OpenCodeAiClient.test(
+                    settings.opencodeEndpoint,
+                    settings.opencodeModel,
+                    settings.opencodeApiKey,
+                )
+            }.getOrDefault(false)
+            opencodeStatus.value = if (ok) {
+                "OpenCode отвечает и готов к работе"
+            } else {
+                "OpenCode не ответил: " + (dev.akkord.audio.OpenCodeAiClient.lastError ?: "проверь endpoint и модель")
+            }
         }
     }
 
@@ -1143,6 +1172,7 @@ class AppViewModel(
     }
 
     init {
+        syncAiRuntime(repo.settings)
         scoreEngine.setCrossfadeMs(repo.settings.musicCrossfadeMs)
         scope.launch {
             repo.storageWarning.collect { warning ->

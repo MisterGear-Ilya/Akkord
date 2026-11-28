@@ -47,6 +47,11 @@ private data class ScoreAnalysisInfo(
 )
 
 private fun scoreAnalysisInfo(engine: String): ScoreAnalysisInfo = when {
+    engine.startsWith("opencode-ai:") -> ScoreAnalysisInfo(
+        tag = "OPENCODE",
+        title = "OpenCode AI · партитура",
+        subtitle = "Модель: ${engine.removePrefix("opencode-ai:")}. Ответ через OpenAI-совместимый endpoint.",
+    )
     engine.startsWith("akkord-presenter") -> ScoreAnalysisInfo(
         tag = "AKKORD",
         title = "Akkord · презентационная партитура",
@@ -148,6 +153,7 @@ fun ScoreDialog(
                     val method = scoreAnalysisInfo(draft.analysisEngine)
                     val methodTint = when (method.tag) {
                         "OLLAMA" -> Accent
+                        "OPENCODE" -> Accent
                         "AKKORD" -> Accent
                         "SERVER" -> Accent2
                         "RULES" -> Amber
