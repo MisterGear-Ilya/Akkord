@@ -6,7 +6,10 @@ Akkord умеет использовать **OpenCode** как AI-бэкенд �
 - OCR страниц манги;
 - текстовой партитуры главы.
 
-OpenCode подключается как **OpenAI-совместимый endpoint**.
+OpenCode подключается двумя способами:
+
+1. **OpenCode CLI** — уже установленный OpenCode на компьютере, без API-ключа.
+2. **OpenCode HTTP** — OpenAI-совместимый endpoint.
 
 ## 1. Что нужно
 
@@ -39,7 +42,18 @@ Authorization: Bearer <key>
 
 Настройки → **ИИ** → **AI-бэкенд**:
 
-1. Выбери **OpenCode**.
+### OpenCode CLI
+
+1. Выбери **OpenCode CLI**.
+2. Akkord сам ищет `opencode-cli.exe` в установленном OpenCode.
+3. Если не нашёл — укажи путь вручную.
+4. Нажми **«Найти и проверить»**.
+
+Если CLI найден, Akkord запускает его напрямую. API-ключ не нужен.
+
+### OpenCode HTTP
+
+1. Выбери **OpenCode HTTP**.
 2. Укажи endpoint:
    ```text
    http://127.0.0.1:4096/v1

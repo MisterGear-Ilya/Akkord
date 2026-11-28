@@ -128,7 +128,7 @@ class MobileServer(
 
     private fun search(text: String): JsonArray {
         val query = text.trim()
-        if (query.length < 2) return buildJsonArray { }
+        if (query.isEmpty()) return buildJsonArray { }
         val settings = repo.settings
         val sources = Sources.all(
             settings.customSources,
@@ -333,6 +333,12 @@ class MobileServer(
     }
 
     private fun localIp(): String {
+        runCatching {
+            DatagramSocket().use { probe ->
+                probe.connect(java.net.InetAddress.getByName("8.8.8.8"), 80)
+                probe.localAddress?.hostAddress?.takeIf { it.contains('.') }?.let { return it }
+            }
+        }
         return runCatching {
             NetworkInterface.getNetworkInterfaces().toList()
                 .flatMap { it.inetAddresses.toList() }

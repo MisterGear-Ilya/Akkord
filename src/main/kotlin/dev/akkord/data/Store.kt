@@ -58,8 +58,12 @@ data class Settings(
     val aiEndpoint: String = "http://127.0.0.1:11434",
     /** Пустая строка — автоматически выбрать подходящую установленную модель. */
     val aiModel: String = "",
-    /** OLLAMA или OPENCODE. */
-    val aiBackend: AiBackend = AiBackend.OLLAMA,
+    /** OLLAMA, OPENCODE_CLI или OPENCODE. */
+    val aiBackend: AiBackend = AiBackend.OPENCODE_CLI,
+    /** Автовыбор бэкенда уже выполнен; ручной выбор не перезаписываем. */
+    val aiBackendAutoPicked: Boolean = false,
+    /** Путь к opencode-cli.exe. Пусто — найти автоматически. */
+    val opencodeCliPath: String = "",
     /** OpenAI-совместимый endpoint OpenCode. */
     val opencodeEndpoint: String = "http://127.0.0.1:4096/v1",
     val opencodeModel: String = "",

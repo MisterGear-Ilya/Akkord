@@ -267,7 +267,7 @@ function restoreProgress(){
 let searchSeq = 0;
 $('search').oninput = (event) => {
   const q = event.target.value.trim();
-  if (q.length < 2) {
+  if (q.length < 1) {
     searchSeq++;
     renderLibrary(state.library);
     return;
@@ -280,12 +280,35 @@ $('search').oninput = (event) => {
     .then(data => {
       if (seq !== searchSeq) return;
       progress(100);
-      renderLibrary(data.items || [], true);
+      const found = data.items || [];
+      if (found.length) {
+        renderLibrary(found, true);
+      } else {
+        const local = state.library.filter(m =>
+          (m.title||'').toLowerCase().includes(q.toLowerCase()) ||
+          (m.author||'').toLowerCase().includes(q.toLowerCase()));
+        if (local.length) {
+          renderLibrary(local);
+          $('lib-status').textContent = `В библиотеке: ${local.length}`;
+        } else {
+          renderLibrary([], true);
+        }
+      }
       setTimeout(() => progress(0, false), 400);
     })
     .catch(e => {
       progress(100);
-      if (seq === searchSeq) $('lib-status').textContent = 'Поиск не ответил: ' + e.message;
+      if (seq === searchSeq) {
+        const local = state.library.filter(m =>
+          (m.title||'').toLowerCase().includes(q.toLowerCase()) ||
+          (m.author||'').toLowerCase().includes(q.toLowerCase()));
+        if (local.length) {
+          renderLibrary(local);
+          $('lib-status').textContent = `Сервер не ответил · в библиотеке: ${local.length}`;
+        } else {
+          $('lib-status').textContent = 'Поиск не ответил: ' + e.message;
+        }
+      }
       setTimeout(() => progress(0, false), 400);
     });
 };

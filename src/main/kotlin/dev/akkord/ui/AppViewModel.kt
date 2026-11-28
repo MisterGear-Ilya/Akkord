@@ -18,6 +18,7 @@ import dev.akkord.core.LibraryStatus
 import dev.akkord.core.Manga
 import dev.akkord.core.MangaFormat
 import dev.akkord.core.ReadingMode
+import dev.akkord.data.AiBackend
 import dev.akkord.data.CrossSourceIndex
 import dev.akkord.data.Media
 import dev.akkord.data.MobileServer
@@ -128,6 +129,7 @@ class AppViewModel(
     val accountError = MutableStateFlow<String?>(null)
     val scoreServerStatus = MutableStateFlow<String?>(null)
     val opencodeStatus = MutableStateFlow<String?>(null)
+    val opencodeCliStatus = MutableStateFlow<String?>(null)
     val linkPreview = MutableStateFlow<LinkPreview?>(null)
     val linkImportBusy = MutableStateFlow(false)
     val linkImportError = MutableStateFlow<String?>(null)
@@ -1103,8 +1105,13 @@ class AppViewModel(
 
     fun setSettings(value: Settings) {
         val previous = repo.settings
-        repo.applySettings(value)
-        syncAiRuntime(value)
+        val next = if (value.aiBackend != previous.aiBackend && !value.aiBackendAutoPicked) {
+            value.copy(aiBackendAutoPicked = true)
+        } else {
+            value
+        }
+        repo.applySettings(next)
+        syncAiRuntime(next)
         syncMobileServer()
         val aiConfigurationChanged = previous.aiEndpoint != value.aiEndpoint || previous.aiModel != value.aiModel
         if (value.aiEnabled && (!previous.aiEnabled || aiConfigurationChanged) && value.musicLibraryRoot.isNotBlank()) {
@@ -1117,6 +1124,7 @@ class AppViewModel(
         AiRuntime.openCodeEndpoint = settings.opencodeEndpoint
         AiRuntime.openCodeModel = settings.opencodeModel
         AiRuntime.openCodeApiKey = settings.opencodeApiKey
+        AiRuntime.openCodeCliPath = settings.opencodeCliPath
     }
 
     private fun syncMobileServer() {
@@ -1167,6 +1175,21 @@ class AppViewModel(
         }
     }
 
+    fun checkOpenCodeCli() {
+        val settings = repo.settings
+        opencodeCliStatus.value = "Ищу OpenCode CLI…"
+        scope.launch {
+            val path = withContext(Dispatchers.IO) {
+                dev.akkord.audio.OpenCodeCliClient.detect(settings.opencodeCliPath)
+            }
+            opencodeCliStatus.value = if (path != null) {
+                "Найден: $path"
+            } else {
+                "OpenCode CLI не найден. Установи OpenCode для Windows."
+            }
+        }
+    }
+
     fun pickLibraryFolder() {
         val chooser = JFileChooser(File(repo.settings.libraryRoot.ifBlank { Media.root.toString() }))
         chooser.fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
@@ -1208,6 +1231,15 @@ class AppViewModel(
     }
 
     init {
+        val startSettings = repo.settings
+        if (!startSettings.aiBackendAutoPicked &&
+            startSettings.aiBackend == AiBackend.OLLAMA &&
+            dev.akkord.audio.OpenCodeCliClient.isAvailable(startSettings.opencodeCliPath)
+        ) {
+            repo.applySettings(
+                startSettings.copy(aiBackend = AiBackend.OPENCODE_CLI, aiBackendAutoPicked = true),
+            )
+        }
         syncAiRuntime(repo.settings)
         syncMobileServer()
         scoreEngine.setCrossfadeMs(repo.settings.musicCrossfadeMs)

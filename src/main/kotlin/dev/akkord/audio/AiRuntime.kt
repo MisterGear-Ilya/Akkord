@@ -8,7 +8,10 @@ import dev.akkord.data.AiBackend
  */
 object AiRuntime {
     @Volatile
-    var backend: AiBackend = AiBackend.OLLAMA
+    var backend: AiBackend = AiBackend.OPENCODE_CLI
+
+    @Volatile
+    var openCodeCliPath: String = ""
 
     @Volatile
     var openCodeEndpoint: String = "http://127.0.0.1:4096/v1"

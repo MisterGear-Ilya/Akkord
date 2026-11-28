@@ -74,6 +74,7 @@ fun SettingsScreen(vm: AppViewModel, state: AppState) {
     val musicLibraryStatus by vm.musicLibraryStatus.collectAsState()
     val scoreServerStatus by vm.scoreServerStatus.collectAsState()
     val opencodeStatus by vm.opencodeStatus.collectAsState()
+    val opencodeCliStatus by vm.opencodeCliStatus.collectAsState()
     val mobileServerStatus by vm.mobileServerStatus.collectAsState()
     var selectedGroup by remember { mutableStateOf("Обзор") }
     var genreTrack by remember { mutableStateOf<MusicTrack?>(null) }
@@ -652,6 +653,38 @@ fun SettingsScreen(vm: AppViewModel, state: AppState) {
                 }
             }
             Text(settings.aiBackend.description, color = TextDim, style = MaterialTheme.typography.labelSmall)
+            if (settings.aiBackend == AiBackend.OPENCODE_CLI) {
+                Spacer(Modifier.height(8.dp))
+                var cliPath by remember(settings.opencodeCliPath) { mutableStateOf(settings.opencodeCliPath) }
+                OutlinedTextField(
+                    value = cliPath,
+                    onValueChange = { cliPath = it },
+                    label = { Text("Путь к opencode-cli.exe") },
+                    placeholder = { Text("Пусто — найти автоматически") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = {
+                        vm.setSettings(settings.copy(opencodeCliPath = cliPath.trim()))
+                        vm.checkOpenCodeCli()
+                    }) { Text("Найти и проверить") }
+                    OutlinedButton(onClick = { vm.checkOpenCodeCli() }) { Text("Проверить CLI") }
+                    Text(
+                        opencodeCliStatus ?: "OpenCode CLI ищется автоматически",
+                        color = TextDim,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Text(
+                    "Akkord запускает установленный OpenCode без API-ключа. " +
+                        "Если CLI не найден, помощник автоматически вернётся к Ollama.",
+                    color = TextDim,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
             if (settings.aiBackend == AiBackend.OPENCODE) {
                 Spacer(Modifier.height(8.dp))
                 var endpoint by remember(settings.opencodeEndpoint) { mutableStateOf(settings.opencodeEndpoint) }

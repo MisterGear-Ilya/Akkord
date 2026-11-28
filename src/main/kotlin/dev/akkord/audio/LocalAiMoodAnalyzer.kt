@@ -511,6 +511,17 @@ object LocalAiMoodAnalyzer {
     ): CompletionResult? = withContext(Dispatchers.IO) {
         lastError = null
         lastUsedModel = null
+        if (AiRuntime.backend == AiBackend.OPENCODE_CLI) {
+            val result = OpenCodeCliClient.completeTextDetailed(
+                prompt = prompt,
+                system = system,
+                model = model,
+                maxChars = maxChars,
+            )
+            lastError = OpenCodeCliClient.lastError
+            lastUsedModel = OpenCodeCliClient.lastUsedModel
+            if (result != null) return@withContext result
+        }
         if (AiRuntime.backend == AiBackend.OPENCODE) {
             val result = OpenCodeAiClient.completeTextDetailed(
                 prompt = prompt,
@@ -682,6 +693,16 @@ object LocalAiMoodAnalyzer {
     ): List<PageText>? = withContext(Dispatchers.IO) {
         lastError = null
         lastUsedModel = null
+        if (AiRuntime.backend == AiBackend.OPENCODE_CLI) {
+            val result = OpenCodeCliClient.transcribeImages(
+                refs = refs,
+                context = context,
+                onProgress = onProgress,
+            )
+            lastError = OpenCodeCliClient.lastError
+            lastUsedModel = OpenCodeCliClient.lastUsedModel
+            if (result != null) return@withContext result
+        }
         if (AiRuntime.backend == AiBackend.OPENCODE) {
             val result = OpenCodeAiClient.transcribeImages(
                 refs = refs,

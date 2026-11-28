@@ -3,6 +3,7 @@
 import dev.akkord.audio.AudioController
 import dev.akkord.audio.LocalAiMoodAnalyzer
 import dev.akkord.audio.OpenCodeAiClient
+import dev.akkord.audio.OpenCodeCliClient
 import dev.akkord.audio.ChapterScore
 import dev.akkord.audio.AkkordPresenterScoreComposer
 import dev.akkord.audio.ScoreComposer
@@ -447,7 +448,13 @@ internal class ReaderCoordinator(
             ScoreProvider.OPENCODE_AI -> {
                 aiStatus.value = "OPENCODE AI: запрашиваю партитуру…"
                 val settings = repo.settings
-                val score = OpenCodeAiClient.analyzeScore(
+                val cliScore = OpenCodeCliClient.analyzeScore(
+                    chapterId = chapter.id,
+                    payload = payload,
+                    chapterName = chapter.name,
+                    hint = hint,
+                )
+                val score = cliScore ?: OpenCodeAiClient.analyzeScore(
                     chapterId = chapter.id,
                     payload = payload,
                     chapterName = chapter.name,
@@ -457,10 +464,10 @@ internal class ReaderCoordinator(
                     apiKey = settings.opencodeApiKey,
                 )
                 if (score != null) {
-                    aiStatus.value = "OPENCODE AI: партитура получена · ${OpenCodeAiClient.lastUsedModel ?: settings.opencodeModel}"
+                    aiStatus.value = "OPENCODE AI: партитура получена · ${OpenCodeCliClient.lastUsedModel ?: OpenCodeAiClient.lastUsedModel ?: settings.opencodeModel}"
                     score
                 } else {
-                    aiStatus.value = "OPENCODE AI: ${OpenCodeAiClient.lastError ?: "нет ответа"} · презентационная партитура"
+                    aiStatus.value = "OPENCODE AI: ${OpenCodeCliClient.lastError ?: OpenCodeAiClient.lastError ?: "нет ответа"} · презентационная партитура"
                     AkkordPresenterScoreComposer.presentationScore(chapter.id, payload, chapter.name, hint)
                 }
             }

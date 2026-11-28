@@ -10,7 +10,8 @@
 В настройках появился выбор **AI-бэкенд**:
 
 - **Ollama** — локальная модель;
-- **OpenCode** — OpenAI-совместимый endpoint.
+- **OpenCode CLI** — установленный OpenCode, без API-ключа;
+- **OpenCode HTTP** — OpenAI-совместимый endpoint.
 
 OpenCode используется для:
 

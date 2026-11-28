@@ -3,6 +3,7 @@ package dev.akkord.ui
 import dev.akkord.audio.LocalAiMoodAnalyzer
 import dev.akkord.core.Chapter
 import dev.akkord.core.ContentKind
+import dev.akkord.data.AiBackend
 import dev.akkord.data.ReadingAssistant
 import dev.akkord.data.ReadingIntelligence
 import dev.akkord.data.Repository
@@ -71,7 +72,7 @@ internal class ReadingAssistantCoordinator(
         answer.value = null
         questionJob = scope.launch {
             try {
-                if (!repo.settings.aiEnabled) {
+                if (!repo.settings.aiEnabled && repo.settings.aiBackend == AiBackend.OLLAMA) {
                     answer.value = "Включи локальный ИИ в настройках Akkord, чтобы задавать вопросы по произведению."
                     return@launch
                 }
@@ -197,7 +198,7 @@ internal class ReadingAssistantCoordinator(
                 val hasText = safePayload.blocks.any { block -> block.text.isNotBlank() }
                 if (hasText) repo.setChapterSummary(state.chapter.id, local.summary)
 
-                if (!repo.settings.aiEnabled) {
+                if (!repo.settings.aiEnabled && repo.settings.aiBackend == AiBackend.OLLAMA) {
                     status.value = "Локальный анализ без ИИ"
                     return@launch
                 }

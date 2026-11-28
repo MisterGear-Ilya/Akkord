@@ -327,7 +327,8 @@ public class MainActivity extends Activity {
         setup.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE);
         if (status != null) status.setText("Открываю " + url + "…");
-        web.loadUrl(url);
+        String versioned = url + (url.contains("?") ? "&" : "?") + "v=52";
+        web.loadUrl(versioned);
     }
 
     private void showSetup(String message) {
