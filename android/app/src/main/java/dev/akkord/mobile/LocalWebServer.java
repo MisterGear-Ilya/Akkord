@@ -177,7 +177,7 @@ final class LocalWebServer {
                 body.put("ok", true);
                 body.put("local", true);
                 body.put("embedded", true);
-                body.put("version", "6.2");
+                body.put("version", "6.3");
                 body.put("titles", store.titles().size());
                 sendJson(client, 200, body);
                 return;

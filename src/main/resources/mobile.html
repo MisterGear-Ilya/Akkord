@@ -434,7 +434,8 @@ const sourcePresets = {
   remanga: 'https://api.remanga.org/api/v2',
   mangadex: 'https://api.mangadex.org',
   gutenberg: 'https://gutendex.com/books',
-  wikisource: 'https://ru.wikisource.org/w/api.php'
+  wikisource: 'https://ru.wikisource.org/w/api.php',
+  suwayomi: 'http://192.168.1.42:4567'
 };
 async function loadSources(){
   state.activeSource = null;
@@ -458,6 +459,7 @@ async function loadSources(){
           <option value="mangadex">MangaDex API</option>
           <option value="gutenberg">Gutendex (Gutenberg)</option>
           <option value="wikisource">Wikisource API</option>
+          <option value="suwayomi">Suwayomi / Mihon</option>
         </select>
         <div class="label" style="margin-top:10px">Адрес API</div>
         <input id="src-url" placeholder="https://api.example.org">
@@ -465,7 +467,7 @@ async function loadSources(){
           <button class="btn accent" id="src-add">Добавить</button>
           <button class="btn" id="src-cancel">Отмена</button>
         </div>
-        <div class="status" style="padding-top:6px">Для зеркал и прокси, совместимых с этими API.</div>
+        <div class="status" style="padding-top:6px">Для зеркал, прокси и Suwayomi с библиотекой Mihon/Tachiyomi.</div>
       </div>` : '';
     $('sources').innerHTML = `<h2 class="section-title">Источники</h2>
       <div class="toolbar"><button class="btn accent" id="add-source">＋ Добавить источник</button></div>

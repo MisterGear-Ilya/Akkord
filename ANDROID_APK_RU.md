@@ -1,9 +1,9 @@
-# Akkord Mobile 6.2 APK
+# Akkord Mobile 6.3 APK
 
 Готовый APK:
 
 ```text
-release\AkkordMobile-6.2.apk
+release\AkkordMobile-6.3.apk
 ```
 
 GitHub Releases:
@@ -12,7 +12,7 @@ https://github.com/MisterGear-Ilya/Akkord/releases
 
 ## 1. Установка
 
-1. Скачай `AkkordMobile-6.2.apk` на телефон.
+1. Скачай `AkkordMobile-6.3.apk` на телефон.
 2. Открой файл.
 3. Разреши установку из этого источника, если Android спросит.
 4. Запусти **Akkord**.
@@ -39,8 +39,11 @@ https://github.com/MisterGear-Ilya/Akkord/releases
 Во вкладке **Источники** нажми **«＋ Добавить источник»**:
 
 - название;
-- тип API: Remanga, MangaDex, Gutendex, Wikisource;
+- тип API: Remanga, MangaDex, Gutendex, Wikisource, Suwayomi;
 - адрес API.
+
+Для Suwayomi укажи адрес сервера, например `http://192.168.1.42:4567`.
+Через Suwayomi работают расширения Mihon/Tachiyomi.
 
 Источник с пометкой **«свой»** можно удалить кнопкой **✕**.
 Это работает с зеркалами и прокси, совместимыми с этими API.

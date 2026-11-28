@@ -51,6 +51,8 @@ final class Sources {
                 String language = site.contains("en.wikisource") ? "en" : "ru";
                 return new WikisourceAdapter(language, custom.id, custom.name, site, url);
             }
+            case "suwayomi":
+                return new SuwayomiAdapter(custom.id, custom.name, url);
             default:
                 return null;
         }
