@@ -56,6 +56,8 @@ final class LocalWebServer {
     private final Set<String> downloading =
             Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
     private final Map<String, CatalogCache> catalogCache = new ConcurrentHashMap<>();
+    private final Map<String, DownloadState> downloadStates = new ConcurrentHashMap<>();
+    private final ExecutorService downloadQueue = Executors.newSingleThreadExecutor();
 
     private ServerSocket server;
     private Thread thread;
@@ -186,13 +188,30 @@ final class LocalWebServer {
                 body.put("ok", true);
                 body.put("local", true);
                 body.put("embedded", true);
-                body.put("version", "6.6");
+                body.put("version", "6.7");
                 body.put("titles", store.titles().size());
                 sendJson(client, 200, body);
                 return;
             }
             if (path.equals("/api/settings")) {
                 sendJson(client, 200, settingsJson());
+                return;
+            }
+            if (path.equals("/api/settings/source/test")) {
+                SourceAdapter adapter = sources.test(
+                        value(query.get("type")),
+                        value(query.get("name")),
+                        value(query.get("url")));
+                if (adapter == null) {
+                    sendJson(client, 400, error("Неизвестный тип источника"));
+                    return;
+                }
+                List<PhoneModels.Title> items = adapter.popular(0);
+                JSONObject body = new JSONObject();
+                body.put("ok", true);
+                body.put("count", items.size());
+                if (!items.isEmpty()) body.put("sample", items.get(0).title);
+                sendJson(client, 200, body);
                 return;
             }
             if (path.equals("/api/settings/source/add")) {
@@ -490,7 +509,19 @@ final class LocalWebServer {
                 return;
             }
             if (path.equals("/api/download")) {
-                download(client, value(query.get("id")));
+                startDownload(client, value(query.get("id")));
+                return;
+            }
+            if (path.equals("/api/download/status")) {
+                sendJson(client, 200, downloadStatus(value(query.get("id"))));
+                return;
+            }
+            if (path.equals("/api/download/cancel")) {
+                DownloadState state = downloadStates.get(value(query.get("id")));
+                if (state != null) state.cancelled = true;
+                JSONObject body = new JSONObject();
+                body.put("ok", true);
+                sendJson(client, 200, body);
                 return;
             }
             if (path.equals("/api/downloads")) {
@@ -546,17 +577,33 @@ final class LocalWebServer {
         }
     }
 
-    private void download(Socket client, String id) throws Exception {
+    private void startDownload(Socket client, String id) throws Exception {
         PhoneModels.Owned owned = resolve(id);
         if (owned == null) {
             sendJson(client, 404, error("Сначала открой главу"));
             return;
         }
-        if (!downloading.add(id)) {
-            sendJson(client, 409, error("Эта глава уже скачивается"));
+        DownloadState existing = downloadStates.get(id);
+        if (existing != null && ("queued".equals(existing.status) || "running".equals(existing.status))) {
+            JSONObject body = downloadStatusJson(existing);
+            body.put("started", false);
+            sendJson(client, 200, body);
             return;
         }
+        DownloadState state = new DownloadState(id);
+        downloadStates.put(id, state);
+        downloadQueue.submit(() -> runDownload(id, state));
+        JSONObject body = downloadStatusJson(state);
+        body.put("started", true);
+        sendJson(client, 200, body);
+    }
+
+    private void runDownload(String id, DownloadState state) {
         try {
+            state.status = "running";
+            state.startedAt = System.currentTimeMillis();
+            PhoneModels.Owned owned = resolve(id);
+            if (owned == null) throw new Exception("Глава не найдена");
             PhoneModels.Title title = owned.title.copyMeta();
             List<PhoneModels.Chapter> all = sessionChapters.get(title.id);
             if (all == null || all.isEmpty()) all = title.chapters;
@@ -572,18 +619,23 @@ final class LocalWebServer {
             int pages;
             if ("MANGA".equals(content.kind)) {
                 if (content.images.isEmpty() && content.pageCount > 0) {
-                    // Уже скачано на телефон.
                     pages = content.pageCount;
+                    state.total = pages;
+                    state.done = pages;
                 } else {
+                    state.total = content.images.size();
                     for (int i = 0; i < content.images.size(); i++) {
+                        if (state.cancelled) throw new Exception("Скачивание отменено");
                         byte[] bytes = HttpText.bytes(content.images.get(i), imageHeaders(content.images.get(i)));
                         try (FileOutputStream output = new FileOutputStream(new File(dir, i + ".img"))) {
                             output.write(bytes);
                         }
+                        state.done = i + 1;
                     }
                     pages = content.images.size();
                 }
             } else {
+                state.total = content.blocks.size();
                 JSONObject saved = new JSONObject();
                 JSONArray blocks = new JSONArray();
                 for (PhoneModels.Block block : content.blocks) {
@@ -598,19 +650,53 @@ final class LocalWebServer {
                     output.write(saved.toString().getBytes(StandardCharsets.UTF_8));
                 }
                 pages = content.blocks.size();
+                state.done = pages;
             }
+            if (state.cancelled) throw new Exception("Скачивание отменено");
             store.markDownloaded(id, pages);
             contentCache.put(id, content);
-            JSONObject body = new JSONObject();
-            body.put("ok", true);
-            body.put("pageCount", pages);
-            sendJson(client, 200, body);
+            state.pageCount = pages;
+            state.status = "done";
         } catch (Exception error) {
             deleteChapterFiles(id);
-            throw error;
-        } finally {
-            downloading.remove(id);
+            if (state.cancelled) {
+                state.status = "cancelled";
+                state.error = "Отменено";
+            } else {
+                state.status = "error";
+                state.error = friendly(error);
+            }
         }
+    }
+
+    private JSONObject downloadStatus(String id) throws Exception {
+        DownloadState state = downloadStates.get(id);
+        if (state != null) return downloadStatusJson(state);
+        JSONObject result = new JSONObject();
+        PhoneModels.Owned owned = store.chapter(id);
+        if (owned != null && owned.chapter.downloaded) {
+            result.put("ok", true);
+            result.put("status", "done");
+            result.put("done", owned.chapter.pageCount);
+            result.put("total", owned.chapter.pageCount);
+            result.put("pageCount", owned.chapter.pageCount);
+        } else {
+            result.put("ok", true);
+            result.put("status", "none");
+        }
+        return result;
+    }
+
+    private JSONObject downloadStatusJson(DownloadState state) throws Exception {
+        JSONObject body = new JSONObject();
+        body.put("ok", true);
+        body.put("id", state.id);
+        body.put("status", state.status);
+        body.put("done", state.done);
+        body.put("total", state.total);
+        body.put("pageCount", state.pageCount);
+        body.put("error", state.error == null ? "" : state.error);
+        return body;
     }
 
     private void servePage(Socket client, String chapterId, int index) throws Exception {
@@ -1314,6 +1400,7 @@ final class LocalWebServer {
         if (thread != null) thread.interrupt();
         thread = null;
         connections.shutdownNow();
+        downloadQueue.shutdownNow();
     }
 
     private static final class CatalogCache {
@@ -1323,6 +1410,21 @@ final class LocalWebServer {
         CatalogCache(long createdAt, JSONArray items) {
             this.createdAt = createdAt;
             this.items = items;
+        }
+    }
+
+    private static final class DownloadState {
+        final String id;
+        volatile String status = "queued";
+        volatile int done = 0;
+        volatile int total = 0;
+        volatile int pageCount = 0;
+        volatile String error = "";
+        volatile boolean cancelled = false;
+        volatile long startedAt = 0;
+
+        DownloadState(String id) {
+            this.id = id;
         }
     }
 

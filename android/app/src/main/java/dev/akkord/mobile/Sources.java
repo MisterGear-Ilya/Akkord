@@ -32,8 +32,16 @@ final class Sources {
         }
     }
 
-    private SourceAdapter createCustom(PhoneSettings.CustomSource custom) {
-        String type = custom.type == null ? "" : custom.type.toLowerCase();
+    synchronized SourceAdapter test(String type, String name, String url) {
+        PhoneSettings.CustomSource custom = new PhoneSettings.CustomSource();
+        custom.id = "test-" + Integer.toHexString((type + "|" + url).hashCode());
+        custom.type = type;
+        custom.name = name == null || name.isEmpty() ? type : name;
+        custom.url = url;
+        return createCustom(custom);
+    }
+
+    private SourceAdapter createCustom(PhoneSettings.CustomSource custom) {        String type = custom.type == null ? "" : custom.type.toLowerCase();
         String url = custom.url == null ? "" : custom.url.trim();
         if (url.isEmpty()) return null;
         switch (type) {
