@@ -1,0 +1,366 @@
+package dev.akkord.data
+
+import dev.akkord.core.Chapter
+import dev.akkord.core.ChapterPayload
+import dev.akkord.core.ContentKind
+import dev.akkord.core.Manga
+import dev.akkord.core.MangaFormat
+import dev.akkord.data.sources.Source
+import dev.akkord.data.sources.Sources
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+
+/**
+ * Встроенный сервер для телефона.
+ *
+ * Он живёт внутри десктопного Akkord, поэтому телефону не нужны Python,
+ * отдельный exe или скачанные главы: поиск и главы запрашиваются у источников
+ * на лету, пока приложение на компьютере открыто.
+ */
+class MobileServer(
+    private val repo: Repository,
+    private val port: Int = 8787,
+) {
+    private data class Session(val manga: Manga, val chapter: Chapter)
+
+    private val sessions = ConcurrentHashMap<String, Session>()
+    private val payloads = ConcurrentHashMap<String, ChapterPayload>()
+    private var http: HttpServer? = null
+    private var discoverySocket: DatagramSocket? = null
+    private var discoveryThread: Thread? = null
+    val status = MutableStateFlow("Сервер для телефона выключен")
+
+    fun start() {
+        if (http != null) return
+        runCatching {
+            val server = HttpServer.create(InetSocketAddress("0.0.0.0", port), 0)
+            server.executor = Executors.newFixedThreadPool(8)
+            server.createContext("/", ::handle)
+            server.start()
+            http = server
+            val ip = localIp()
+            status.value = "http://$ip:$port/mobile"
+            startDiscovery()
+        }.onFailure { error ->
+            status.value = "Не удалось запустить сервер: ${error.message ?: error::class.simpleName}"
+        }
+    }
+
+    fun stop() {
+        runCatching { http?.stop(0) }
+        http = null
+        runCatching { discoverySocket?.close() }
+        discoverySocket = null
+        discoveryThread?.interrupt()
+        discoveryThread = null
+        status.value = "Сервер для телефона выключен"
+    }
+
+    private fun handle(exchange: HttpExchange) {
+        try {
+            val path = exchange.requestURI.path
+            val query = parseQuery(exchange.requestURI.rawQuery)
+            when {
+                path == "/" || path == "/mobile" -> sendResource(exchange, "mobile.html", "text/html; charset=utf-8")
+                path == "/mobile/manifest.webmanifest" -> sendResource(exchange, "mobile.webmanifest", "application/manifest+json")
+                path == "/mobile/icon.svg" -> sendResource(exchange, "mobile-icon.svg", "image/svg+xml")
+                path == "/health" -> sendJson(exchange, 200, buildJsonObject {
+                    put("ok", true)
+                    put("mobile", status.value)
+                })
+                path == "/api/library" -> sendJson(exchange, 200, buildJsonObject {
+                    put("items", libraryItems())
+                })
+                path == "/api/search" -> sendJson(exchange, 200, buildJsonObject {
+                    put("items", search(query["q"].orEmpty()))
+                })
+                path == "/api/open" -> sendJson(exchange, 200, openRemote(query))
+                path.startsWith("/api/manga/") -> {
+                    val id = decode(path.removePrefix("/api/manga/"))
+                    val manga = repo.manga(id)
+                    if (manga == null) sendJson(exchange, 404, error("manga not found"))
+                    else sendJson(exchange, 200, mangaDetails(manga, repo.chaptersOf(id)))
+                }
+                path.startsWith("/api/chapter/") -> {
+                    val id = decode(path.removePrefix("/api/chapter/"))
+                    sendJson(exchange, 200, chapterPayload(id))
+                }
+                path.startsWith("/api/page/") -> servePage(exchange, path.removePrefix("/api/page/"))
+                path.startsWith("/api/cover/") -> serveCover(exchange, decode(path.removePrefix("/api/cover/")))
+                else -> sendJson(exchange, 404, error("not found"))
+            }
+        } catch (t: Throwable) {
+            runCatching { sendJson(exchange, 500, error(t.message ?: "server error")) }
+        } finally {
+            runCatching { exchange.close() }
+        }
+    }
+
+    private fun libraryItems(): JsonArray {
+        val counts = repo.current.chapters.groupingBy { it.mangaId }.eachCount()
+        return buildJsonArray {
+            repo.mangas().forEach { manga ->
+                add(mangaJson(manga, "/api/cover/${manga.id}", counts[manga.id] ?: 0))
+            }
+        }
+    }
+
+    private fun search(text: String): JsonArray {
+        val query = text.trim()
+        if (query.length < 2) return buildJsonArray { }
+        val settings = repo.settings
+        val sources = Sources.all(
+            settings.customSources,
+            settings.suwayomiUrl,
+            settings.suwayomiSources,
+            settings.senkuroBearerToken,
+        ).filter { settings.sourceEnabled(it.id) }
+        val found = runBlocking {
+            coroutineScope {
+                sources.map { source ->
+                    async(Dispatchers.IO) {
+                        runCatching {
+                            withTimeout(8_000) { source.search(query, 0).take(24) }
+                        }.getOrDefault(emptyList())
+                    }
+                }.awaitAll().flatten()
+            }
+        }
+        return buildJsonArray {
+            found.distinctBy { "${it.sourceId}:${it.id}" }.take(100).forEach { manga ->
+                add(mangaJson(manga, manga.coverUrl.orEmpty(), 0, searchable = true))
+            }
+        }
+    }
+
+    private fun openRemote(query: Map<String, String>): JsonElement {
+        val source = sourceById(query["source"].orEmpty())
+            ?: return error("Источник не подключён")
+        val manga = Manga(
+            id = query["id"].orEmpty(),
+            sourceId = source.id,
+            url = query["url"].orEmpty(),
+            title = query["title"].orEmpty().ifBlank { "Без названия" },
+            kind = runCatching { ContentKind.valueOf(query["kind"].orEmpty()) }.getOrDefault(ContentKind.MANGA),
+            format = runCatching { MangaFormat.valueOf(query["format"].orEmpty()) }.getOrDefault(MangaFormat.UNKNOWN),
+            coverUrl = query["cover"]?.takeIf { it.isNotBlank() },
+        )
+        val chapters = runCatching { runBlocking { source.chapters(manga) } }
+            .getOrElse { return error(it.message ?: "Не удалось получить главы") }
+        chapters.forEach { chapter -> sessions[chapter.id] = Session(manga, chapter) }
+        return mangaDetails(manga, chapters)
+    }
+
+    private fun mangaDetails(manga: Manga, chapters: List<Chapter>): JsonElement {
+        chapters.forEach { chapter -> sessions[chapter.id] = Session(manga, chapter) }
+        return buildJsonObject {
+            put("manga", mangaJson(manga, "/api/cover/${manga.id}", chapters.size))
+            put("chapters", buildJsonArray {
+                chapters.forEach { chapter ->
+                    add(buildJsonObject {
+                        put("id", chapter.id)
+                        put("mangaId", chapter.mangaId)
+                        put("name", chapter.name)
+                        put("number", chapter.number)
+                        put("read", chapter.read)
+                        put("pageCount", chapter.pageCount)
+                    })
+                }
+            })
+        }
+    }
+
+    private fun chapterPayload(id: String): JsonElement {
+        val payload = payloadFor(id) ?: return error("Глава не загрузилась")
+        return buildJsonObject {
+            put("chapterId", id)
+            put("kind", payload.kind.name)
+            put("pageCount", payload.images.size)
+            put("blocks", buildJsonArray {
+                payload.blocks.forEach { block ->
+                    add(buildJsonObject {
+                        put("type", block.type.name)
+                        put("text", block.text)
+                    })
+                }
+            })
+        }
+    }
+
+    private fun payloadFor(id: String): ChapterPayload? {
+        payloads[id]?.let { return it }
+        repo.offlinePayload(id)?.let { payloads[id] = it; return it }
+        val session = sessions[id] ?: findSession(id) ?: return null
+        val source = sourceById(session.chapter.sourceId ?: session.manga.sourceId) ?: return null
+        val loaded = runCatching { runBlocking { source.load(session.chapter) } }.getOrNull() ?: return null
+        payloads[id] = loaded
+        return loaded
+    }
+
+    private fun findSession(chapterId: String): Session? {
+        val chapter = repo.chapter(chapterId) ?: return null
+        val manga = repo.manga(chapter.mangaId) ?: return null
+        return Session(manga, chapter).also { sessions[chapterId] = it }
+    }
+
+    private fun servePage(exchange: HttpExchange, tail: String) {
+        val chapterId = tail.substringBeforeLast('/')
+        val index = tail.substringAfterLast('/').toIntOrNull() ?: -1
+        val payload = payloads[decode(chapterId)] ?: payloadFor(decode(chapterId))
+        val ref = payload?.images?.getOrNull(index) ?: run {
+            sendJson(exchange, 404, error("page not found")); return
+        }
+        if (ref.startsWith("http")) {
+            exchange.responseHeaders.add("Location", ref)
+            exchange.sendResponseHeaders(302, -1)
+            return
+        }
+        val bytes = runCatching { Media.resolve(ref) }.getOrNull()
+        if (bytes == null) sendJson(exchange, 404, error("page bytes not found"))
+        else sendBytes(exchange, bytes, mime(ref))
+    }
+
+    private fun serveCover(exchange: HttpExchange, mangaId: String) {
+        val manga = repo.manga(mangaId) ?: run {
+            sendJson(exchange, 404, error("cover not found")); return
+        }
+        val ref = manga.coverFile?.takeIf { it.isNotBlank() }
+            ?: manga.coverUrl?.takeIf { it.isNotBlank() }
+            ?: run { sendJson(exchange, 404, error("cover not found")); return }
+        if (ref.startsWith("http")) {
+            exchange.responseHeaders.add("Location", ref)
+            exchange.sendResponseHeaders(302, -1)
+            return
+        }
+        val bytes = runCatching { Media.resolve(ref) }.getOrNull()
+        if (bytes == null) sendJson(exchange, 404, error("cover bytes not found"))
+        else sendBytes(exchange, bytes, mime(ref))
+    }
+
+    private fun mangaJson(
+        manga: Manga,
+        cover: String,
+        chapters: Int,
+        searchable: Boolean = false,
+    ): JsonElement = buildJsonObject {
+        put("id", manga.id)
+        put("sourceId", manga.sourceId)
+        put("title", manga.title)
+        put("author", manga.author)
+        put("url", manga.url)
+        put("kind", manga.kind.name)
+        put("format", manga.format.name)
+        put("cover", cover)
+        put("chapters", chapters)
+        put("searchable", searchable)
+    }
+
+    private fun sourceById(id: String): Source? {
+        val settings = repo.settings
+        return Sources.byId(
+            id,
+            settings.customSources,
+            settings.suwayomiUrl,
+            settings.suwayomiSources,
+            settings.senkuroBearerToken,
+        )
+    }
+
+    private fun sendResource(exchange: HttpExchange, name: String, contentType: String) {
+        val bytes = javaClass.classLoader.getResourceAsStream(name)?.use { it.readBytes() }
+        if (bytes == null) sendJson(exchange, 404, error("resource not found"))
+        else sendBytes(exchange, bytes, contentType)
+    }
+
+    private fun sendJson(exchange: HttpExchange, code: Int, body: JsonElement) {
+        sendBytes(exchange, body.toString().toByteArray(StandardCharsets.UTF_8), "application/json; charset=utf-8", code)
+    }
+
+    private fun sendBytes(
+        exchange: HttpExchange,
+        bytes: ByteArray,
+        contentType: String,
+        code: Int = 200,
+    ) {
+        exchange.responseHeaders.set("Content-Type", contentType)
+        exchange.responseHeaders.set("Access-Control-Allow-Origin", "*")
+        exchange.responseHeaders.set("Cache-Control", "no-store")
+        exchange.sendResponseHeaders(code, bytes.size.toLong())
+        exchange.responseBody.use { it.write(bytes) }
+    }
+
+    private fun error(message: String) = buildJsonObject { put("error", message) }
+
+    private fun parseQuery(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return raw.split('&').mapNotNull { pair ->
+            val key = pair.substringBefore('=', "").let(::decode)
+            if (key.isBlank()) null else key to decode(pair.substringAfter('=', ""))
+        }.toMap()
+    }
+
+    private fun decode(value: String): String =
+        runCatching { URLDecoder.decode(value, StandardCharsets.UTF_8) }.getOrDefault(value)
+
+    private fun mime(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
+        "png" -> "image/png"
+        "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        "avif" -> "image/avif"
+        "svg" -> "image/svg+xml"
+        else -> "image/jpeg"
+    }
+
+    private fun localIp(): String {
+        return runCatching {
+            NetworkInterface.getNetworkInterfaces().toList()
+                .flatMap { it.inetAddresses.toList() }
+                .firstOrNull { !it.isLoopbackAddress && it.hostAddress?.contains(':') == false }
+                ?.hostAddress
+        }.getOrNull() ?: "127.0.0.1"
+    }
+
+    private fun startDiscovery() {
+        if (discoverySocket != null) return
+        discoveryThread = Thread {
+            runCatching {
+                val socket = DatagramSocket(null)
+                socket.reuseAddress = true
+                socket.broadcast = true
+                socket.bind(InetSocketAddress(8788))
+                discoverySocket = socket
+                val buffer = ByteArray(64)
+                while (!socket.isClosed) {
+                    val packet = DatagramPacket(buffer, buffer.size)
+                    socket.receive(packet)
+                    val text = String(packet.data, 0, packet.length).trim()
+                    if (text == "AKKORD_DISCOVER") {
+                        val reply = status.value.toByteArray(StandardCharsets.UTF_8)
+                        socket.send(DatagramPacket(reply, reply.size, packet.address, packet.port))
+                    }
+                }
+            }
+        }.also { it.isDaemon = true; it.start() }
+    }
+}

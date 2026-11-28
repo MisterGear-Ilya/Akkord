@@ -105,6 +105,9 @@ data class Settings(
     val libraryContinueVisible: Boolean = true,
     /** Показывать мини-плеер в нижней части приложения. */
     val showMiniPlayer: Boolean = true,
+    /** Встроенный сервер для телефона. */
+    val mobileServerEnabled: Boolean = true,
+    val mobileServerPort: Int = 8787,
     /** Уменьшить анимации и визуальные переходы. */
     val reduceMotion: Boolean = false,
 )

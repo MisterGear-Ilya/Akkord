@@ -20,6 +20,7 @@ import dev.akkord.core.MangaFormat
 import dev.akkord.core.ReadingMode
 import dev.akkord.data.CrossSourceIndex
 import dev.akkord.data.Media
+import dev.akkord.data.MobileServer
 import dev.akkord.data.Repository
 import dev.akkord.data.Settings
 import dev.akkord.data.sourceEnabled
@@ -117,6 +118,10 @@ class AppViewModel(
     val chaptersError = MutableStateFlow<String?>(null)
     val busy = MutableStateFlow(false)
     val message = MutableStateFlow<String?>(null)
+    val mobileServerStatus = MutableStateFlow("Сервер для телефона выключен")
+    private var mobileServer: MobileServer? = null
+    private var mobileServerPort = -1
+    private var mobileServerStatusJob: Job? = null
     val pendingTitleReading = MutableStateFlow<PendingTitleReadingRequest?>(null)
     val accountDialogOpen = MutableStateFlow(false)
     val accountBusy = MutableStateFlow(false)
@@ -512,6 +517,7 @@ class AppViewModel(
     }
 
     fun close() {
+        mobileServer?.stop()
         cancelChapterLoad()
         stopReaderNarration()
         readerCoordinator.close()
@@ -1099,6 +1105,7 @@ class AppViewModel(
         val previous = repo.settings
         repo.applySettings(value)
         syncAiRuntime(value)
+        syncMobileServer()
         val aiConfigurationChanged = previous.aiEndpoint != value.aiEndpoint || previous.aiModel != value.aiModel
         if (value.aiEnabled && (!previous.aiEnabled || aiConfigurationChanged) && value.musicLibraryRoot.isNotBlank()) {
             rescanMusicLibrary(silent = true)
@@ -1110,6 +1117,35 @@ class AppViewModel(
         AiRuntime.openCodeEndpoint = settings.opencodeEndpoint
         AiRuntime.openCodeModel = settings.opencodeModel
         AiRuntime.openCodeApiKey = settings.opencodeApiKey
+    }
+
+    private fun syncMobileServer() {
+        val settings = repo.settings
+        if (!settings.mobileServerEnabled) {
+            mobileServer?.stop()
+            mobileServer = null
+            mobileServerPort = -1
+            mobileServerStatus.value = "Сервер для телефона выключен"
+            return
+        }
+        if (mobileServer != null && mobileServerPort == settings.mobileServerPort) return
+        mobileServer?.stop()
+        mobileServerStatusJob?.cancel()
+        mobileServerPort = settings.mobileServerPort
+        val server = MobileServer(repo, settings.mobileServerPort)
+        mobileServer = server
+        server.start()
+        mobileServerStatusJob = scope.launch {
+            server.status.collect { mobileServerStatus.value = it }
+        }
+    }
+
+    fun restartMobileServer() {
+        mobileServer?.stop()
+        mobileServer = null
+        mobileServerPort = -1
+        syncMobileServer()
+        notify("Сервер для телефона: ${mobileServerStatus.value}")
     }
 
     fun checkOpenCode() {
@@ -1173,6 +1209,7 @@ class AppViewModel(
 
     init {
         syncAiRuntime(repo.settings)
+        syncMobileServer()
         scoreEngine.setCrossfadeMs(repo.settings.musicCrossfadeMs)
         scope.launch {
             repo.storageWarning.collect { warning ->

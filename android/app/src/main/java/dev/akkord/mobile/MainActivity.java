@@ -23,6 +23,11 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
+
 /**
  * Akkord Mobile — тонкая WebView-оболочка вокруг сервера Akkord.
  * Пользователь один раз вводит адрес компьютера, дальше приложение открывает
@@ -44,6 +49,7 @@ public class MainActivity extends Activity {
     private LinearLayout setup;
     private EditText input;
     private TextView status;
+    private boolean discovering = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -187,6 +193,14 @@ public class MainActivity extends Activity {
         box.addView(open, openParams);
         open.setOnClickListener(v -> openFromInput());
 
+        Button discover = new Button(this);
+        discover.setText("Найти сервер в Wi-Fi");
+        discover.setAllCaps(false);
+        discover.setTextColor(ACCENT2);
+        discover.setBackgroundColor(Color.TRANSPARENT);
+        discover.setOnClickListener(v -> discoverServer());
+        box.addView(discover);
+
         Button help = new Button(this);
         help.setText("Как подключить");
         help.setAllCaps(false);
@@ -254,6 +268,40 @@ public class MainActivity extends Activity {
         if (input != null && (input.getText().toString().isEmpty()) && saved != null) {
             input.setText(saved);
         }
+    }
+
+    private void discoverServer() {
+        if (discovering) return;
+        discovering = true;
+        if (status != null) status.setText("Ищу Akkord в Wi-Fi…");
+        new Thread(() -> {
+            String found = null;
+            try (DatagramSocket socket = new DatagramSocket()) {
+                socket.setBroadcast(true);
+                socket.setSoTimeout(1800);
+                byte[] payload = "AKKORD_DISCOVER".getBytes(StandardCharsets.UTF_8);
+                DatagramPacket request = new DatagramPacket(
+                        payload, payload.length,
+                        InetAddress.getByName("255.255.255.255"), 8788);
+                socket.send(request);
+                byte[] buffer = new byte[256];
+                DatagramPacket reply = new DatagramPacket(buffer, buffer.length);
+                socket.receive(reply);
+                found = new String(reply.getData(), 0, reply.getLength(), StandardCharsets.UTF_8).trim();
+            } catch (Exception ignored) {
+            }
+            final String result = found;
+            runOnUiThread(() -> {
+                discovering = false;
+                if (result != null && result.startsWith("http")) {
+                    input.setText(result);
+                    load(result);
+                    Toast.makeText(MainActivity.this, "Сервер найден", Toast.LENGTH_SHORT).show();
+                } else if (status != null) {
+                    status.setText("Сервер не найден. Введи адрес вручную или проверь, что Akkord открыт на компьютере.");
+                }
+            });
+        }).start();
     }
 
     private void showHelp() {

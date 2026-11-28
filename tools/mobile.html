@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
@@ -78,7 +78,7 @@ main{padding:14px 14px calc(30px + var(--safe-bottom))}
 <div class="toast" id="toast"></div>
 <script>
 const $ = (id) => document.getElementById(id);
-const state = { items: [], manga: null, chapters: [], chapter: null, fontSize: 19 };
+const state = { items: [], library: [], manga: null, chapters: [], chapter: null, fontSize: 19 };
 const toast = (text) => { const t=$('toast'); t.textContent=text; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),1800); };
 const esc = (s='') => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function api(url){
@@ -91,40 +91,67 @@ function show(which){
   for(const id of ['library','detail','reader']) $(id).classList.toggle('hidden', id!==which);
   $('search-wrap').classList.toggle('hidden', which!=='library');
 }
-function renderLibrary(items){
+function renderLibrary(items, searchMode=false){
   state.items = items;
-  $('lib-status').textContent = items.length ? `Тайтлов: ${items.length}` : 'Библиотека пуста';
-  $('grid').innerHTML = items.map(m => `
-    <article class="card" data-id="${esc(m.id)}">
-      <img class="cover" loading="lazy" src="${esc(m.cover)}" alt="" onerror="this.style.visibility='hidden'">
+  $('lib-status').textContent = searchMode
+    ? (items.length ? `Найдено на сервере: ${items.length}` : 'Ничего не найдено')
+    : (items.length ? `Тайтлов: ${items.length}` : 'Библиотека пуста');
+  $('grid').innerHTML = items.map((m, index) => `
+    <article class="card" data-index="${index}">
+      <img class="cover" loading="lazy" src="${esc(m.cover||'')}" alt="" onerror="this.style.visibility='hidden'">
       <div class="card-body"><h3 class="card-title">${esc(m.title)}</h3>
-      <div class="card-sub">${esc(m.author || (m.kind==='BOOK'?'Книга':'Манга'))} · ${m.chapters} гл.</div></div>
+      <div class="card-sub">${esc(m.author || (m.kind==='BOOK'?'Книга':'Манга'))}${m.chapters ? ' · '+m.chapters+' гл.' : ''}</div></div>
     </article>`).join('');
-  document.querySelectorAll('.card').forEach(el => el.onclick = () => openManga(el.dataset.id));
-  if(!items.length) $('grid').innerHTML = '<div class="empty">Пока пусто.<br>Добавь книги или мангу в Akkord на компьютере.</div>';
+  document.querySelectorAll('.card').forEach(el => el.onclick = () => {
+    const item = state.items[Number(el.dataset.index)];
+    if(!item) return;
+    if(item.searchable) openRemote(item); else openManga(item.id);
+  });
+  if(!items.length) $('grid').innerHTML = searchMode
+    ? '<div class="empty">Сервер ничего не нашёл.<br>Попробуй другое название.</div>'
+    : '<div class="empty">Пока пусто.<br>Добавь книги или мангу в Akkord на компьютере.</div>';
 }
 async function loadLibrary(){
-  try { const data = await api('/api/library'); renderLibrary(data.items||[]); }
-  catch(e){ $('lib-status').textContent = 'Ошибка: '+e.message; }
+  try {
+    const data = await api('/api/library');
+    state.library = data.items||[];
+    renderLibrary(state.library);
+  } catch(e){ $('lib-status').textContent = 'Ошибка: '+e.message; }
+}
+function renderDetail(data, coverOverride){
+  state.manga = data.manga; state.chapters = data.chapters||[];
+  const m = state.manga;
+  const cover = coverOverride || `/api/cover/${encodeURIComponent(m.id)}`;
+  $('detail').innerHTML = `
+    <div class="toolbar"><button class="btn" id="back-lib">← Библиотека</button></div>
+    <div class="detail-head">
+      <img class="detail-cover" src="${esc(cover)}" alt="" onerror="this.style.visibility='hidden'">
+      <div><h2 class="detail-title">${esc(m.title)}</h2>
+      <div class="detail-meta">${esc(m.author||'')}<br>${esc(m.format||m.kind||'')}<br>${state.chapters.length} глав</div></div>
+    </div>
+    <div id="chapters">${state.chapters.map((c,i)=>`
+      <div class="chapter" data-id="${esc(c.id)}"><div class="num">${i+1}</div>
+      <div class="name">${esc(c.name)}</div><div class="arrow">›</div></div>`).join('')}</div>`;
+  $('back-lib').onclick = () => { show('library'); };
+  document.querySelectorAll('.chapter').forEach(el => el.onclick = () => openChapter(el.dataset.id));
 }
 async function openManga(id){
   show('detail'); $('detail').innerHTML = '<div class="status">Открываю…</div>';
   try{
     const data = await api('/api/manga/'+encodeURIComponent(id));
-    state.manga = data.manga; state.chapters = data.chapters||[];
-    const m = state.manga;
-    $('detail').innerHTML = `
-      <div class="toolbar"><button class="btn" id="back-lib">← Библиотека</button></div>
-      <div class="detail-head">
-        <img class="detail-cover" src="/api/cover/${encodeURIComponent(m.id)}" alt="" onerror="this.style.visibility='hidden'">
-        <div><h2 class="detail-title">${esc(m.title)}</h2>
-        <div class="detail-meta">${esc(m.author||'')}<br>${esc(m.format||m.kind||'')}<br>${state.chapters.length} глав</div></div>
-      </div>
-      <div id="chapters">${state.chapters.map((c,i)=>`
-        <div class="chapter" data-id="${esc(c.id)}"><div class="num">${i+1}</div>
-        <div class="name">${esc(c.name)}</div><div class="arrow">›</div></div>`).join('')}</div>`;
-    $('back-lib').onclick = () => { show('library'); };
-    document.querySelectorAll('.chapter').forEach(el => el.onclick = () => openChapter(el.dataset.id));
+    renderDetail(data, null);
+  }catch(e){ $('detail').innerHTML = `<div class="toolbar"><button class="btn" onclick="show('library')">← Назад</button></div><div class="empty">${esc(e.message)}</div>`; }
+}
+async function openRemote(item){
+  show('detail'); $('detail').innerHTML = '<div class="status">Сервер ищет главы…</div>';
+  const params = new URLSearchParams({
+    source: item.sourceId||'', id: item.id||'', url: item.url||'',
+    title: item.title||'', kind: item.kind||'MANGA', format: item.format||'UNKNOWN',
+    cover: item.cover||''
+  });
+  try{
+    const data = await api('/api/open?'+params.toString());
+    renderDetail(data, item.cover||null);
   }catch(e){ $('detail').innerHTML = `<div class="toolbar"><button class="btn" onclick="show('library')">← Назад</button></div><div class="empty">${esc(e.message)}</div>`; }
 }
 async function openChapter(id){
@@ -156,7 +183,7 @@ async function openChapter(id){
     }
     restoreProgress();
   }catch(e){
-    $('reader').innerHTML = `<div class="reader-top"><button id="reader-back">←</button><div class="title">Глава</div></div><div class="empty">${esc(e.message)}<br><br>Скачай главу офлайн в Akkord на компьютере.</div>`;
+    $('reader').innerHTML = `<div class="reader-top"><button id="reader-back">←</button><div class="title">Глава</div></div><div class="empty">${esc(e.message)}<br><br>Сервер не смог загрузить главу. Проверь источник и интернет на компьютере.</div>`;
     $('reader-back').onclick = () => { show('detail'); };
   }
 }
@@ -167,11 +194,28 @@ function restoreProgress(){
   if(saved) requestAnimationFrame(()=>window.scrollTo(0, Number(saved)||0));
   window.onscroll = () => localStorage.setItem(progressKey(), String(window.scrollY));
 }
+let searchSeq = 0;
 $('search').oninput = (event) => {
-  const q = event.target.value.trim().toLowerCase();
-  renderLibrary(state.items.filter(m => (m.title||'').toLowerCase().includes(q) || (m.author||'').toLowerCase().includes(q)));
+  const q = event.target.value.trim();
+  if (q.length < 2) {
+    searchSeq++;
+    renderLibrary(state.library);
+    return;
+  }
+  const seq = ++searchSeq;
+  $('lib-status').textContent = 'Ищу на сервере…';
+  fetch('/api/search?q=' + encodeURIComponent(q))
+    .then(r => r.json())
+    .then(data => {
+      if (seq !== searchSeq) return;
+      renderLibrary(data.items || [], true);
+    })
+    .catch(e => {
+      if (seq === searchSeq) $('lib-status').textContent = 'Поиск не ответил: ' + e.message;
+    });
 };
 loadLibrary();
 </script>
 </body>
 </html>
+

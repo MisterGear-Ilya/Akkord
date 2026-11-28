@@ -74,6 +74,7 @@ fun SettingsScreen(vm: AppViewModel, state: AppState) {
     val musicLibraryStatus by vm.musicLibraryStatus.collectAsState()
     val scoreServerStatus by vm.scoreServerStatus.collectAsState()
     val opencodeStatus by vm.opencodeStatus.collectAsState()
+    val mobileServerStatus by vm.mobileServerStatus.collectAsState()
     var selectedGroup by remember { mutableStateOf("Обзор") }
     var genreTrack by remember { mutableStateOf<MusicTrack?>(null) }
     val settingsScroll = rememberScrollState()
@@ -705,6 +706,44 @@ fun SettingsScreen(vm: AppViewModel, state: AppState) {
                 Text(
                     "Endpoint должен поддерживать POST /v1/chat/completions. " +
                         "Тогда OpenCode отвечает как ИИ: вопросы по книге, OCR страниц манги и текстовая партитура.",
+                    color = TextDim,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+
+        Section("Телефон", "Встроенный сервер для APK Akkord Mobile", visible = show("Данные")) {
+            SwitchRow(
+                title = "Сервер для телефона",
+                subtitle = "Работает без Python и без API. Нужен только Wi-Fi",
+                checked = settings.mobileServerEnabled,
+                onChange = { vm.setSettings(settings.copy(mobileServerEnabled = it)) },
+            )
+            Surface(
+                color = Surface2,
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, Border),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Адрес для телефона", color = TextDim, style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        mobileServerStatus,
+                        color = if (mobileServerStatus.startsWith("http")) Accent else Amber,
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        "Установи APK, подключи телефон к той же Wi-Fi сети и открой этот адрес. " +
+                            "Поиск и главы загружаются с компьютера на лету — скачивать главы заранее не нужно.",
+                        color = TextDim,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { vm.restartMobileServer() }) { Text("Перезапустить сервер") }
+                Text(
+                    "APK: phone/AkkordMobile-5.2.apk",
                     color = TextDim,
                     style = MaterialTheme.typography.labelSmall,
                 )
