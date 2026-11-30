@@ -188,7 +188,7 @@ final class LocalWebServer {
                 body.put("ok", true);
                 body.put("local", true);
                 body.put("embedded", true);
-                body.put("version", "6.7");
+                body.put("version", "6.8");
                 body.put("titles", store.titles().size());
                 sendJson(client, 200, body);
                 return;
@@ -244,6 +244,10 @@ final class LocalWebServer {
             }
             if (path.equals("/api/ai/status")) {
                 sendJson(client, 200, aiStatus());
+                return;
+            }
+            if (path.equals("/api/discover")) {
+                sendJson(client, 200, discoverDesktop());
                 return;
             }
             if (path.equals("/api/ai/chat")) {
@@ -923,6 +927,37 @@ final class LocalWebServer {
         body.put("sources", items);
         body.put("aiServer", settings.aiServer());
         return body;
+    }
+
+    private JSONObject discoverDesktop() {
+        JSONObject result = new JSONObject();
+        try (java.net.DatagramSocket socket = new java.net.DatagramSocket()) {
+            socket.setBroadcast(true);
+            socket.setSoTimeout(2500);
+            byte[] payload = "AKKORD_DISCOVER".getBytes(StandardCharsets.UTF_8);
+            java.net.DatagramPacket request = new java.net.DatagramPacket(
+                    payload, payload.length,
+                    java.net.InetAddress.getByName("255.255.255.255"), 8788);
+            socket.send(request);
+            byte[] buffer = new byte[512];
+            java.net.DatagramPacket reply = new java.net.DatagramPacket(buffer, buffer.length);
+            socket.receive(reply);
+            String url = new String(reply.getData(), 0, reply.getLength(), StandardCharsets.UTF_8).trim();
+            if (url.startsWith("http")) {
+                result.put("ok", true);
+                result.put("url", url);
+            } else {
+                result.put("ok", false);
+                result.put("error", "Компьютер ответил неверно");
+            }
+        } catch (Exception error) {
+            try {
+                result.put("ok", false);
+                result.put("error", "Компьютер не найден. Введи адрес вручную.");
+            } catch (Exception ignored) {
+            }
+        }
+        return result;
     }
 
     private JSONObject aiStatus() {

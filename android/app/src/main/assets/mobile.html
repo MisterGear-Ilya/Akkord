@@ -342,6 +342,7 @@ function renderAi(){
       <div class="toolbar" style="margin-top:10px;margin-bottom:0">
         <button class="btn accent" id="ai-save">Сохранить</button>
         <button class="btn" id="ai-test">Проверить</button>
+        <button class="btn" id="ai-find">Найти ПК</button>
       </div>
       <div class="status" id="ai-status">${state.aiServer ? 'Проверяю связь…' : 'Компьютер не указан.'}</div>
     </div>
@@ -353,6 +354,7 @@ function renderAi(){
     <div class="ai-answer" id="ai-answer">${esc(state.aiAnswer||'')}</div>`;
   $('ai-save').onclick = saveAiServer;
   $('ai-test').onclick = checkAi;
+  $('ai-find').onclick = discoverPc;
   $('ai-ask').onclick = askAi;
   $('ai-clear').onclick = () => {
     state.aiQuestion = ''; state.aiAnswer = '';
@@ -381,6 +383,23 @@ async function saveAiServer(){
     toast('Адрес компьютера сохранён');
     checkAi();
   }catch(e){ toast('Не удалось сохранить: '+e.message); }
+}
+async function discoverPc(){
+  const status = $('ai-status');
+  if(status) status.textContent = 'Ищу Akkord в Wi-Fi…';
+  try{
+    const data = await api('/api/discover');
+    if(!data.ok) throw new Error(data.error || 'Не найден');
+    const url = String(data.url || '').replace(/\/mobile.*$/, '');
+    if(!url) throw new Error('Пустой адрес');
+    const saved = await api('/api/settings/ai?url='+encodeURIComponent(url));
+    state.aiServer = saved.aiServer || url;
+    if($('ai-server')) $('ai-server').value = state.aiServer;
+    toast('Компьютер найден: '+state.aiServer);
+    checkAi();
+  }catch(e){
+    if(status) status.textContent = 'Не найден: '+e.message;
+  }
 }
 async function checkAi(){
   const status = $('ai-status');

@@ -1,9 +1,9 @@
-# Akkord Mobile 6.7 APK
+# Akkord Mobile 6.8 APK
 
 Готовый APK:
 
 ```text
-release\AkkordMobile-6.7.apk
+release\AkkordMobile-6.8.apk
 ```
 
 GitHub Releases:
@@ -12,7 +12,7 @@ https://github.com/MisterGear-Ilya/Akkord/releases
 
 ## 1. Установка
 
-1. Скачай `AkkordMobile-6.7.apk` на телефон.
+1. Скачай `AkkordMobile-6.8.apk` на телефон.
 2. Открой файл.
 3. Разреши установку из этого источника, если Android спросит.
 4. Запусти **Akkord**.
@@ -86,6 +86,7 @@ https://github.com/MisterGear-Ilya/Akkord/releases
    ```
 4. На телефоне открой вкладку **ИИ**.
 5. Вставь адрес, нажми **«Сохранить»**, затем **«Проверить»**.
+   Или нажми **«Найти ПК»** — адрес подставится автоматически.
 6. Задай вопрос или нажми **ИИ** в читалке.
 
 На компьютере должен быть настроен **OpenCode CLI** или Ollama.
