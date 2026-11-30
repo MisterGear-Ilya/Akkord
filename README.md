@@ -25,7 +25,7 @@ BUILD_WINDOWS_PORTABLE.bat
 dist\Akkord\Akkord.exe
 ```
 
-В портативной папке `AKKORD_6.7\КОМПЬЮТЕР` уже лежит готовый `Akkord.exe`
+В портативной папке `AKKORD_6.8\КОМПЬЮТЕР` уже лежит готовый `Akkord.exe`
 со встроенной Java-средой.
 
 ## Akkord Mobile 6.8 — свои источники, ИИ и музыка
