@@ -1218,6 +1218,13 @@ fun SettingsScreen(vm: AppViewModel, state: AppState) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { vm.exportBackup() }) { Text("Экспорт") }
                 OutlinedButton(onClick = { vm.importBackup() }) { Text("Импорт") }
+                OutlinedButton(onClick = {
+                    runCatching {
+                        if (java.awt.Desktop.isDesktopSupported()) {
+                            java.awt.Desktop.getDesktop().open(Media.root.toFile())
+                        }
+                    }
+                }) { Text("Открыть папку данных") }
             }
             Spacer(Modifier.height(8.dp))
             Text(

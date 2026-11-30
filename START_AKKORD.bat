@@ -3,6 +3,12 @@ setlocal EnableExtensions
 cd /d "%~dp0"
 title Akkord Launcher
 
+if exist "%~dp0dist\Akkord\Akkord.exe" (
+    echo Starting Akkord portable...
+    start "" "%~dp0dist\Akkord\Akkord.exe"
+    exit /b 0
+)
+
 if not exist "%~dp0gradlew.bat" (
     echo ERROR: gradlew.bat was not found.
     echo Extract the complete source archive first.

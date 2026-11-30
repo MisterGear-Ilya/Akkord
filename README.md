@@ -6,7 +6,27 @@
 
 Стек: Kotlin, Compose Desktop, JDK 17+. Формат локальной библиотеки вдохновлён Local source из Mihon.
 
-Репозиторий: https://github.com/MisterGear-Ilya/Akkord · APK: https://github.com/MisterGear-Ilya/Akkord/releases/tag/v6.7-mobile · Архив версий 1–17: [versions/README_RU.md](versions/README_RU.md) · Телефон: [MOBILE_RU.md](MOBILE_RU.md)
+Репозиторий: https://github.com/MisterGear-Ilya/Akkord · APK: https://github.com/MisterGear-Ilya/Akkord/releases/tag/v6.7-mobile · Windows: [BUILD_WINDOWS_PORTABLE.bat](BUILD_WINDOWS_PORTABLE.bat) · Архив версий 1–17: [versions/README_RU.md](versions/README_RU.md) · Телефон: [MOBILE_RU.md](MOBILE_RU.md)
+
+## Windows-приложение
+
+`START_AKKORD.bat` сначала ищет готовый `dist\Akkord\Akkord.exe`, поэтому
+Windows-версию можно запускать без JDK и Gradle.
+
+Собрать портативное приложение:
+
+```bat
+BUILD_WINDOWS_PORTABLE.bat
+```
+
+Результат:
+
+```text
+dist\Akkord\Akkord.exe
+```
+
+В портативной папке `AKKORD_6.7\КОМПЬЮТЕР` уже лежит готовый `Akkord.exe`
+со встроенной Java-средой.
 
 ## Akkord Mobile 6.7 — свои источники, ИИ и музыка
 
