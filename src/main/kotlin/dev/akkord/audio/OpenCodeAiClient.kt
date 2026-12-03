@@ -53,6 +53,21 @@ object OpenCodeAiClient {
             maxChars = 40,
         )?.text?.isNotBlank() == true
 
+    /** Быстрая проверка, что OpenAI-совместимый сервер вообще отвечает. */
+    suspend fun isReachable(endpoint: String, apiKey: String = ""): Boolean = withContext(Dispatchers.IO) {
+        if (endpoint.isBlank()) return@withContext false
+        runCatching {
+            val base = endpoint.trim().trimEnd('/').removeSuffix("/chat/completions")
+            val value = if (base.contains("/v1")) base else "$base/v1"
+            val builder = HttpRequest.newBuilder(URI.create("$value/models"))
+                .timeout(Duration.ofSeconds(3))
+                .GET()
+            if (apiKey.isNotBlank()) builder.header("Authorization", "Bearer $apiKey")
+            val response = client.send(builder.build(), HttpResponse.BodyHandlers.discarding())
+            response.statusCode() in 200..299
+        }.getOrDefault(false)
+    }
+
     suspend fun completeTextDetailed(
         prompt: String,
         endpoint: String,

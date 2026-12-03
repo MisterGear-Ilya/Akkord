@@ -2,6 +2,7 @@ package dev.akkord.data
 
 import dev.akkord.audio.AiRuntime
 import dev.akkord.audio.LocalAiMoodAnalyzer
+import dev.akkord.audio.OpenCodeAiClient
 import dev.akkord.audio.OpenCodeCliClient
 import dev.akkord.core.Chapter
 import dev.akkord.core.ChapterPayload
@@ -406,39 +407,69 @@ class MobileServer(
 
     private fun aiStatus(): JsonElement {
         val backend = AiRuntime.backend
-        val cli = runCatching { OpenCodeCliClient.detect(repo.settings.opencodeCliPath) }.getOrNull()
-        val ollamaReady = if (backend == AiBackend.OLLAMA) {
+        val settings = repo.settings
+        val cli = runCatching { OpenCodeCliClient.detect(settings.opencodeCliPath) }.getOrNull()
+        val models = runCatching {
+            runBlocking {
+                withTimeoutOrNull(6_000) {
+                    LocalAiMoodAnalyzer.installedModels(settings.aiEndpoint)
+                }
+            }
+        }.getOrNull()
+        val ollamaModel = if (!models.isNullOrEmpty()) {
             runCatching {
                 runBlocking {
-                    withTimeoutOrNull(4_000) {
-                        dev.akkord.audio.LocalAiMoodAnalyzer.isAvailable(
-                            repo.settings.aiEndpoint,
-                            repo.settings.aiModel,
+                    withTimeoutOrNull(3_000) {
+                        LocalAiMoodAnalyzer.resolveModel(
+                            settings.aiEndpoint,
+                            settings.aiModel,
+                            needVision = false,
                         )
                     }
                 }
+            }.getOrNull()
+        } else {
+            null
+        }
+        val ollamaReady = ollamaModel != null
+        val openCodeReady = if (backend == AiBackend.OPENCODE) {
+            runCatching {
+                runBlocking {
+                    withTimeoutOrNull(4_000) {
+                        OpenCodeAiClient.isReachable(settings.opencodeEndpoint, settings.opencodeApiKey)
+                    }
+                }
             }.getOrNull() == true
-        } else null
+        } else {
+            null
+        }
         val ready = when (backend) {
-            AiBackend.OPENCODE_CLI -> cli != null
-            AiBackend.OPENCODE -> true
-            AiBackend.OLLAMA -> ollamaReady == true
+            AiBackend.OPENCODE_CLI -> cli != null || ollamaReady
+            AiBackend.OPENCODE -> openCodeReady == true || ollamaReady
+            AiBackend.OLLAMA -> ollamaReady
         }
         return buildJsonObject {
             put("ok", true)
             put("ready", ready)
             put("backend", backend.name)
             put("cli", cli != null)
-            put("endpoint", repo.settings.aiEndpoint)
-            put("model", repo.settings.aiModel)
-            put("opencodeModel", repo.settings.opencodeModel)
+            put("ollama", ollamaReady)
+            put("ollamaModel", ollamaModel.orEmpty())
+            if (openCodeReady != null) put("openCode", openCodeReady)
+            put("endpoint", settings.aiEndpoint)
+            put("model", settings.aiModel)
+            put("opencodeModel", settings.opencodeModel)
             put("message", when {
-                backend == AiBackend.OPENCODE_CLI && cli == null ->
-                    "OpenCode CLI не найден. Установи OpenCode на компьютере."
-                backend == AiBackend.OPENCODE_CLI -> "OpenCode CLI готов."
-                backend == AiBackend.OPENCODE -> "OpenCode HTTP endpoint выбран."
-                ollamaReady == true -> "Ollama отвечает."
-                else -> "Ollama не отвечает. Запусти ollama serve на компьютере."
+                backend == AiBackend.OPENCODE_CLI && cli != null -> "OpenCode CLI готов."
+                backend == AiBackend.OPENCODE && openCodeReady == true -> "OpenCode HTTP отвечает."
+                ollamaReady && backend == AiBackend.OPENCODE ->
+                    "OpenCode HTTP не отвечает; используется локальная Ollama."
+                ollamaReady && backend == AiBackend.OPENCODE_CLI ->
+                    "OpenCode CLI не найден; используется локальная Ollama."
+                ollamaReady -> "Ollama отвечает."
+                models != null -> "Ollama работает, но подходящая модель не найдена."
+                backend == AiBackend.OPENCODE -> "OpenCode HTTP и Ollama не отвечают."
+                else -> "Ollama не отвечает по адресу ${settings.aiEndpoint}."
             })
         }
     }

@@ -1236,22 +1236,25 @@ class AppViewModel(
         }
     }
 
+    /**
+     * При первом запуске выбирает реально доступный ИИ. Локальная Ollama в
+     * приоритете: её можно запустить самим, и она не требует API-ключа.
+     */
+    private suspend fun pickStartupAiBackend(settings: Settings): AiBackend? {
+        val models = runCatching {
+            LocalAiMoodAnalyzer.installedModels(settings.aiEndpoint)
+        }.getOrNull()
+        if (!models.isNullOrEmpty()) return AiBackend.OLLAMA
+        val cli = withContext(Dispatchers.IO) {
+            runCatching { dev.akkord.audio.OpenCodeCliClient.isAvailable(settings.opencodeCliPath) }
+                .getOrDefault(false)
+        }
+        return if (cli) AiBackend.OPENCODE_CLI else null
+    }
+
     init {
         val startSettings = repo.settings
-        if (!startSettings.aiBackendAutoPicked) {
-            val cliAvailable = dev.akkord.audio.OpenCodeCliClient.isAvailable(startSettings.opencodeCliPath)
-            when {
-                startSettings.aiBackend == AiBackend.OLLAMA && cliAvailable ->
-                    repo.applySettings(
-                        startSettings.copy(aiBackend = AiBackend.OPENCODE_CLI, aiBackendAutoPicked = true),
-                    )
-                startSettings.aiBackend == AiBackend.OPENCODE_CLI && !cliAvailable ->
-                    repo.applySettings(
-                        startSettings.copy(aiBackend = AiBackend.OLLAMA, aiBackendAutoPicked = true),
-                    )
-            }
-        }
-        syncAiRuntime(repo.settings)
+        syncAiRuntime(startSettings)
         syncMobileServer()
         scoreEngine.setCrossfadeMs(repo.settings.musicCrossfadeMs)
         scope.launch {
@@ -1280,7 +1283,19 @@ class AppViewModel(
             // закрывает короткую гонку запуска, не блокируя окно приложения.
             // Проверяем Ollama даже при выключенном использовании ИИ: статус и
             // список моделей будут готовы сразу после включения настройки.
-            checkAi(retryOnFailure = true)
+            if (!startSettings.aiBackendAutoPicked) {
+                scope.launch {
+                    val picked = runCatching { pickStartupAiBackend(startSettings) }.getOrNull()
+                    if (picked != null && picked != repo.settings.aiBackend) {
+                        val updated = repo.settings.copy(aiBackend = picked)
+                        repo.applySettings(updated)
+                        syncAiRuntime(updated)
+                    }
+                    checkAi(retryOnFailure = true)
+                }
+            } else {
+                checkAi(retryOnFailure = true)
+            }
             if (repo.settings.onlineEnabled && repo.settings.suwayomiEnabled) {
                 checkSuwayomi(retryOnFailure = true)
             }

@@ -95,6 +95,10 @@ object LocalAiMoodAnalyzer {
 
     /** Список установленных моделей или null, если Ollama не отвечает. */
     suspend fun installedModels(endpoint: String): List<String>? = withContext(Dispatchers.IO) {
+        // Если Ollama установлена, но сервер не запущен, поднимаем его сами.
+        if (OllamaLauncher.isLocalEndpoint(endpoint)) {
+            OllamaLauncher.ensureStarted(endpoint)
+        }
         runCatching {
             val response = send("${endpoint.trimEnd('/')}/api/tags", "", get = true, timeoutSeconds = 4)
             json.parseToJsonElement(response).jsonObject["models"]?.jsonArray.orEmpty()
@@ -533,7 +537,13 @@ object LocalAiMoodAnalyzer {
             )
             lastError = OpenCodeAiClient.lastError
             lastUsedModel = OpenCodeAiClient.lastUsedModel
-            return@withContext result
+            if (result != null) return@withContext result
+            // Внешний OpenAI-совместимый шлюз мог не запуститься. Если рядом есть
+            // локальная Ollama, молча переключаемся на неё, чтобы чтение не
+            // оставалось без музыки и анализа.
+            if (!OllamaLauncher.isLocalEndpoint(endpoint) || !OllamaLauncher.ensureStarted(endpoint)) {
+                return@withContext null
+            }
         }
         if (prompt.isBlank()) return@withContext null
         val requested = model.ifBlank {
