@@ -179,18 +179,43 @@ class StandardEbooksSource : Source {
         val dir = Media.root.resolve("books")
         Files.createDirectories(dir)
         val file = dir.resolve("standardebooks-${Media.sha1(path)}.epub")
-        if (!Files.exists(file) || Files.size(file) < 1024) {
+        if (!isEpubFile(file)) {
             val pageUrl = "$siteUrl$path"
             val doc = Jsoup.parse(Http.text(pageUrl), pageUrl)
             val epubUrl = doc.select("a[href*=downloads][href$=.epub]")
                 .map { it.absUrl("href").ifBlank { it.attr("href") } }
                 .firstOrNull { it.startsWith("http") && !it.contains("advanced") && !it.contains("kepub") }
                 ?: throw SourceUnavailable("Standard Ebooks не предложил EPUB для этой книги")
-            val bytes = Http.bytes(epubUrl)
+            // Без source=download сайт отдаёт HTML-страницу «Загрузка началась».
+            val bytes = Http.bytes(withDownloadSource(epubUrl))
+            if (!isEpubBytes(bytes)) {
+                throw SourceUnavailable(
+                    "Standard Ebooks вернул веб-страницу вместо EPUB. Попробуй открыть книгу позже.",
+                )
+            }
             val tmp = dir.resolve(file.fileName.toString() + ".tmp")
             Files.write(tmp, bytes)
             Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         }
         EpubParser.parse(file).parts
     }
+
+    internal fun withDownloadSource(url: String): String =
+        if (url.contains("source=download")) url
+        else url + (if (url.contains("?")) "&" else "?") + "source=download"
+
+    private fun isEpubFile(file: java.nio.file.Path): Boolean = runCatching {
+        if (Files.size(file) < 1024) return@runCatching false
+        Files.newInputStream(file).use { input ->
+            val magic = ByteArray(4)
+            input.read(magic) == 4 && isEpubBytes(magic)
+        }
+    }.getOrDefault(false)
+
+    internal fun isEpubBytes(bytes: ByteArray): Boolean =
+        bytes.size >= 4 &&
+            bytes[0] == 0x50.toByte() &&
+            bytes[1] == 0x4B.toByte() &&
+            bytes[2] == 0x03.toByte() &&
+            bytes[3] == 0x04.toByte()
 }

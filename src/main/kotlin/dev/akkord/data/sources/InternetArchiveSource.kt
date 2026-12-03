@@ -84,7 +84,7 @@ class InternetArchiveSource : Source {
 
     private fun searchArchive(query: String, page: Int, sort: String): List<Manga> {
         val words = buildString {
-            append("mediatype:texts AND (licenseurl:http*creativecommons.org* OR licenseurl:http*publicdomain* OR licenseurl:http*gnu.org/licenses*)")
+            append("mediatype:texts AND (licenseurl:*creativecommons* OR licenseurl:*publicdomain* OR licenseurl:*gnu.org*)")
             if (query.isNotBlank()) {
                 val safeQuery = query.replace(Regex("[\"(){}]"), " ").trim()
                 if (safeQuery.isNotBlank()) append(" AND title:(").append(safeQuery).append(")")
