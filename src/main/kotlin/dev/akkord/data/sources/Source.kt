@@ -86,7 +86,7 @@ object WebLinkSource : Source {
 }
 
 object Sources {
-    val local = LocalSource()
+    val local: LocalSource by lazy { LocalSource() }
     val remanga: Source by lazy { RemangaSource() }
     val mangaPill: Source by lazy { MangaPillSource() }
     val mangaFire: Source by lazy { MangaFireSource() }
@@ -138,7 +138,7 @@ object Sources {
             return ComXSource.matches(info) || isMangaLibExtension(info) || isSenkuroExtension(info) ||
                 listOf("mangadex", "mangapill", "remanga").any { identity.contains(it) }
         }
-        add(local)
+        addSafely { local }
         addSafely { remanga }
         addSafely { mangaPill }
         if (!hasMangaFireExtension) addSafely { mangaFire }
