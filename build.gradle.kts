@@ -60,6 +60,16 @@ compose.desktop {
             packageVersion = "6.8.0"
             description = "Аккорд — читалка манги и книг с музыкой по частям главы"
             vendor = "Akkord"
+            modules(
+                "java.net.http",
+                "jdk.httpserver",
+                "java.management",
+                "java.naming",
+                "java.sql",
+                "jdk.charsets",
+                "jdk.localedata",
+                "jdk.unsupported",
+            )
         }
     }
 }

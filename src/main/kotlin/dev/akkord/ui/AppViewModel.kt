@@ -1238,13 +1238,18 @@ class AppViewModel(
 
     init {
         val startSettings = repo.settings
-        if (!startSettings.aiBackendAutoPicked &&
-            startSettings.aiBackend == AiBackend.OLLAMA &&
-            dev.akkord.audio.OpenCodeCliClient.isAvailable(startSettings.opencodeCliPath)
-        ) {
-            repo.applySettings(
-                startSettings.copy(aiBackend = AiBackend.OPENCODE_CLI, aiBackendAutoPicked = true),
-            )
+        if (!startSettings.aiBackendAutoPicked) {
+            val cliAvailable = dev.akkord.audio.OpenCodeCliClient.isAvailable(startSettings.opencodeCliPath)
+            when {
+                startSettings.aiBackend == AiBackend.OLLAMA && cliAvailable ->
+                    repo.applySettings(
+                        startSettings.copy(aiBackend = AiBackend.OPENCODE_CLI, aiBackendAutoPicked = true),
+                    )
+                startSettings.aiBackend == AiBackend.OPENCODE_CLI && !cliAvailable ->
+                    repo.applySettings(
+                        startSettings.copy(aiBackend = AiBackend.OLLAMA, aiBackendAutoPicked = true),
+                    )
+            }
         }
         syncAiRuntime(repo.settings)
         syncMobileServer()

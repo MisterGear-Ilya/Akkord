@@ -1,6 +1,7 @@
 package dev.akkord.ui
 
 import dev.akkord.audio.LocalAiMoodAnalyzer
+import dev.akkord.audio.OllamaLauncher
 import dev.akkord.core.Manga
 import dev.akkord.data.Repository
 import dev.akkord.data.sources.ComXSource
@@ -259,6 +260,12 @@ internal class ServiceDiagnosticsCoordinator(
             val attempts = if (retryOnFailure) 3 else 1
 
             for (attempt in 0 until attempts) {
+                if (attempt == 0 && OllamaLauncher.isLocalEndpoint(settings.aiEndpoint)) {
+                    aiStatus.value = "Проверяю Ollama… при необходимости запускаю"
+                    withContext(Dispatchers.IO) {
+                        OllamaLauncher.ensureStarted(settings.aiEndpoint)
+                    }
+                }
                 models = withContext(Dispatchers.IO) {
                     LocalAiMoodAnalyzer.installedModels(settings.aiEndpoint)
                 }
