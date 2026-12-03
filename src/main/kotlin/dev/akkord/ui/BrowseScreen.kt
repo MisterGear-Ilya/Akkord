@@ -60,6 +60,7 @@ fun BrowseScreen(vm: AppViewModel, state: AppState) {
         ).filter { state.settings.sourceEnabled(it.id) }
     }
     val network by vm.network.collectAsState()
+    val health by vm.sourceHealth.collectAsState()
     var sourceQuery by remember { mutableStateOf("") }
     val visibleSources = remember(sources, sourceQuery) {
         if (sourceQuery.isBlank()) sources
@@ -134,15 +135,15 @@ fun BrowseScreen(vm: AppViewModel, state: AppState) {
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
+                            onClick = { vm.checkAllSourceHealth(sources) },
+                            shape = RoundedCornerShape(9.dp),
+                            modifier = Modifier.weight(1f),
+                        ) { Text("Проверить все") }
+                        OutlinedButton(
                             onClick = { vm.go(Screen.Settings) },
                             shape = RoundedCornerShape(9.dp),
                             modifier = Modifier.weight(1f),
                         ) { Text("Управление") }
-                        OutlinedButton(
-                            onClick = { vm.checkNetwork() },
-                            shape = RoundedCornerShape(9.dp),
-                            modifier = Modifier.weight(1f),
-                        ) { Text("Проверить сеть") }
                     }
                 }
             } else {
@@ -154,6 +155,9 @@ fun BrowseScreen(vm: AppViewModel, state: AppState) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("Подключённые площадки", style = MaterialTheme.typography.headlineSmall)
                         Text("$onlineCount онлайн · $localCount локально", color = TextDim, style = MaterialTheme.typography.labelSmall)
+                    }
+                    OutlinedButton(onClick = { vm.checkAllSourceHealth(sources) }, shape = RoundedCornerShape(9.dp)) {
+                        Text("Проверить все")
                     }
                     OutlinedButton(onClick = { vm.go(Screen.Settings) }, shape = RoundedCornerShape(9.dp)) {
                         Text("Управление")
@@ -189,10 +193,12 @@ fun BrowseScreen(vm: AppViewModel, state: AppState) {
                 items(visibleSources, key = { it.id }) { source ->
                     SourceCard(
                         source = source,
+                        health = health[source.id] ?: SourceHealth(),
                         onPopular = { vm.openCatalog(source, CatalogMode.POPULAR) },
                         onSearch = { vm.openCatalog(source, CatalogMode.SEARCH) },
                         onFolder = { vm.openLibraryFolder() },
                         onSite = { vm.openSourceSite(source) },
+                        onCheck = { vm.checkSourceHealth(source) },
                     )
                 }
             }
@@ -228,12 +234,28 @@ private fun NetworkStatus(network: NetworkState?) {
 @Composable
 private fun SourceCard(
     source: Source,
+    health: SourceHealth,
     onPopular: () -> Unit,
     onSearch: () -> Unit,
     onFolder: () -> Unit,
     onSite: () -> Unit,
+    onCheck: () -> Unit,
 ) {
     val local = !source.online
+    val healthColor = when (health.status) {
+        SourceHealthStatus.OK -> Success
+        SourceHealthStatus.EMPTY -> Amber
+        SourceHealthStatus.ERROR -> MaterialTheme.colorScheme.error
+        SourceHealthStatus.CHECKING -> Accent2
+        SourceHealthStatus.UNKNOWN -> TextDim
+    }
+    val healthLabel = when (health.status) {
+        SourceHealthStatus.OK -> "работает"
+        SourceHealthStatus.EMPTY -> "пусто"
+        SourceHealthStatus.ERROR -> "ошибка"
+        SourceHealthStatus.CHECKING -> "проверка"
+        SourceHealthStatus.UNKNOWN -> "не проверен"
+    }
     Surface(
         color = Surface1,
         shape = RoundedCornerShape(13.dp),
@@ -273,6 +295,22 @@ private fun SourceCard(
                 overflow = TextOverflow.Ellipsis,
             )
 
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Pill(healthLabel, color = healthColor)
+                Text(
+                    health.message,
+                    color = healthColor.copy(alpha = 0.86f),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 source.kinds.forEach { kind ->
                     Pill(if (kind == ContentKind.BOOK) "Книги" else "Комиксы", color = if (kind == ContentKind.BOOK) Amber else Accent2)
@@ -299,13 +337,51 @@ private fun SourceCard(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
                 ) { Text("Поиск") }
             }
-            when {
-                local -> TextButton(onClick = onFolder, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
-                    Text("Выбрать папку с файлами", color = TextDim, style = MaterialTheme.typography.labelSmall)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                when {
+                    local -> TextButton(onClick = onFolder, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
+                        Text("Выбрать папку", color = TextDim, style = MaterialTheme.typography.labelSmall)
+                    }
+                    source.siteUrl.isNotBlank() -> TextButton(onClick = onSite, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
+                        Text("Сайт ↗", color = TextDim, style = MaterialTheme.typography.labelSmall)
+                    }
                 }
-                source.siteUrl.isNotBlank() -> TextButton(onClick = onSite, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
-                    Text("Перейти на сайт ↗", color = TextDim, style = MaterialTheme.typography.labelSmall)
+                Spacer(Modifier.weight(1f))
+                TextButton(
+                    onClick = onCheck,
+                    enabled = !health.busy,
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+                ) {
+                    Text(if (health.busy) "Проверяю…" else "Проверить", color = Accent2, style = MaterialTheme.typography.labelSmall)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CatalogSkeleton() {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(190.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp, end = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        userScrollEnabled = false,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        items(8) {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Box(
+                    Modifier.fillMaxWidth().height(246.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Surface2),
+                )
+                Box(Modifier.fillMaxWidth(0.78f).height(13.dp).clip(RoundedCornerShape(4.dp)).background(Surface2))
+                Box(Modifier.fillMaxWidth(0.48f).height(10.dp).clip(RoundedCornerShape(4.dp)).background(Surface2.copy(alpha = 0.7f)))
             }
         }
     }
@@ -317,6 +393,7 @@ fun CatalogScreen(vm: AppViewModel, sourceId: String, state: AppState) {
     val catalog by vm.catalog.collectAsState()
     val busy by vm.catalogBusy.collectAsState()
     val error by vm.catalogError.collectAsState()
+    val health by vm.sourceHealth.collectAsState()
     val mode by vm.catalogMode.collectAsState()
     val page by vm.catalogPage.collectAsState()
     var query by remember { mutableStateOf("") }
@@ -336,6 +413,21 @@ fun CatalogScreen(vm: AppViewModel, sourceId: String, state: AppState) {
             Column(Modifier.weight(1f)) {
                 Text(source.name, style = MaterialTheme.typography.headlineMedium)
                 Text(source.description, color = TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val sourceHealth = health[source.id]
+                if (sourceHealth != null && sourceHealth.status != SourceHealthStatus.UNKNOWN) {
+                    Text(
+                        sourceHealth.message,
+                        color = when (sourceHealth.status) {
+                            SourceHealthStatus.OK -> Success
+                            SourceHealthStatus.EMPTY -> Amber
+                            SourceHealthStatus.ERROR -> MaterialTheme.colorScheme.error
+                            else -> TextDim
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             if (source.online && source.siteUrl.isNotBlank()) TextButton(onClick = { vm.openSourceSite(source) }) { Text("Сайт ↗") }
         }
@@ -357,12 +449,7 @@ fun CatalogScreen(vm: AppViewModel, sourceId: String, state: AppState) {
         }
 
         when {
-            catalog.isEmpty() && busy -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CircularProgressIndicator()
-                    Text("Загружаем каталог ${source.name}…", color = TextDim)
-                }
-            }
+            catalog.isEmpty() && busy -> CatalogSkeleton()
             catalog.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 EmptyState(if (error?.startsWith("Ничего не нашлось") == true) "Ничего не найдено" else "Каталог пока пуст", error ?: "Попробуй другой запрос.")
             }

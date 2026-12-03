@@ -19,6 +19,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -406,10 +407,22 @@ class MobileServer(
     private fun aiStatus(): JsonElement {
         val backend = AiRuntime.backend
         val cli = runCatching { OpenCodeCliClient.detect(repo.settings.opencodeCliPath) }.getOrNull()
+        val ollamaReady = if (backend == AiBackend.OLLAMA) {
+            runCatching {
+                runBlocking {
+                    withTimeoutOrNull(4_000) {
+                        dev.akkord.audio.LocalAiMoodAnalyzer.isAvailable(
+                            repo.settings.aiEndpoint,
+                            repo.settings.aiModel,
+                        )
+                    }
+                }
+            }.getOrNull() == true
+        } else null
         val ready = when (backend) {
             AiBackend.OPENCODE_CLI -> cli != null
             AiBackend.OPENCODE -> true
-            AiBackend.OLLAMA -> true
+            AiBackend.OLLAMA -> ollamaReady == true
         }
         return buildJsonObject {
             put("ok", true)
@@ -424,7 +437,8 @@ class MobileServer(
                     "OpenCode CLI не найден. Установи OpenCode на компьютере."
                 backend == AiBackend.OPENCODE_CLI -> "OpenCode CLI готов."
                 backend == AiBackend.OPENCODE -> "OpenCode HTTP endpoint выбран."
-                else -> "Ollama выбран."
+                ollamaReady == true -> "Ollama отвечает."
+                else -> "Ollama не отвечает. Запусти ollama serve на компьютере."
             })
         }
     }

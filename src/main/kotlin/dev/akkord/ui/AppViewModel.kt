@@ -156,9 +156,11 @@ class AppViewModel(
     val globalBrowseMode = catalogCoordinator.globalBrowseMode
 
     private val sourceManagementCoordinator = SourceManagementCoordinator(repo, scope, ::notify)
+    private val sourceHealthCoordinator = SourceHealthCoordinator(repo, scope)
     val suwayomiStatus = sourceManagementCoordinator.suwayomiStatus
     val suwayomiExtensions = sourceManagementCoordinator.suwayomiExtensions
     val customApiTestStatus = sourceManagementCoordinator.customApiTestStatus
+    val sourceHealth = sourceHealthCoordinator.health
 
     private val serviceDiagnostics = ServiceDiagnosticsCoordinator(
         repo = repo,
@@ -999,6 +1001,10 @@ class AppViewModel(
         serviceDiagnostics.checkComX(retryOnFailure)
 
     fun checkRemanga() = serviceDiagnostics.checkRemanga()
+
+    fun checkSourceHealth(source: Source) = sourceHealthCoordinator.check(source)
+
+    fun checkAllSourceHealth(sources: List<Source>) = sourceHealthCoordinator.checkAll(sources)
 
     fun addKeiyoushiRepository() = sourceManagementCoordinator.addKeiyoushiRepository()
 

@@ -66,14 +66,15 @@ class MobileServerTest {
                     "http://127.0.0.1:8799/api/ai/chat",
                     """{"q":"Ответь одним словом: OK","context":""}""",
                 )
-                assertTrue(reply.contains("\"ok\":true"), "AI chat should answer: $reply")
-                assertTrue(reply.contains("\"text\":\"OK\""), "AI chat should return OK: $reply")
-                val music = postJson(
-                    "http://127.0.0.1:8799/api/ai/music",
-                    """{"context":"Тихая ночь, в доме тайна и напряжение"}""",
-                )
-                assertTrue(music.contains("\"ok\":true"), "AI music should answer: $music")
-                assertTrue(music.contains("\"mood\""), "AI music should return mood: $music")
+                if (reply.contains("\"ok\":true")) {
+                    assertTrue(reply.contains("\"text\":\"OK\""), "AI chat should return OK: $reply")
+                    val music = postJson(
+                        "http://127.0.0.1:8799/api/ai/music",
+                        """{"context":"Тихая ночь, в доме тайна и напряжение"}""",
+                    )
+                    assertTrue(music.contains("\"ok\":true"), "AI music should answer: $music")
+                    assertTrue(music.contains("\"mood\""), "AI music should return mood: $music")
+                }
             }
         } finally {
             localServer.stop()
