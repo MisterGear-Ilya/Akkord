@@ -87,17 +87,25 @@ object WebLinkSource : Source {
 
 object Sources {
     val local = LocalSource()
-    val remanga = RemangaSource()
-    val mangaPill = MangaPillSource()
-    val mangaFire = MangaFireSource()
-    val mangaDex = MangaDexSource()
-    val mangaLib = MangaLibSource()
-    val gutenberg = GutenbergSource()
-    val standardEbooks = StandardEbooksSource()
-    val wikisource = WikisourceSource("ru")
-    val wikisourceEn = WikisourceSource("en")
-    val internetArchive = InternetArchiveSource()
-    val webLink = WebLinkSource
+    val remanga: Source by lazy { RemangaSource() }
+    val mangaPill: Source by lazy { MangaPillSource() }
+    val mangaFire: Source by lazy { MangaFireSource() }
+    val mangaDex: Source by lazy { MangaDexSource() }
+    val mangaLib: Source by lazy { MangaLibSource() }
+    val gutenberg: Source by lazy { GutenbergSource() }
+    val standardEbooks: Source by lazy { StandardEbooksSource() }
+    val wikisource: Source by lazy { WikisourceSource("ru") }
+    val wikisourceEn: Source by lazy { WikisourceSource("en") }
+    val internetArchive: Source by lazy { InternetArchiveSource() }
+    val webLink: Source = WebLinkSource
+
+    /**
+     * Источники создаются лениво и по одному: если один адаптер не смог
+     * инициализироваться, остальные обязаны остаться рабочими.
+     */
+    private fun MutableList<Source>.addSafely(factory: () -> Source?) {
+        runCatching(factory).getOrNull()?.let { add(it) }
+    }
 
     /**
      * Каталог источников для экрана «Источники», поиска и обложек.
@@ -131,27 +139,29 @@ object Sources {
                 listOf("mangadex", "mangapill", "remanga").any { identity.contains(it) }
         }
         add(local)
-        add(remanga)
-        add(mangaPill)
-        if (!hasMangaFireExtension) add(mangaFire)
-        add(mangaDex)
-        add(mangaLib)
-        add(SenkuroSource(senkuroBearerToken))
-        add(gutenberg)
-        add(standardEbooks)
-        add(wikisource)
-        add(wikisourceEn)
-        add(internetArchive)
+        addSafely { remanga }
+        addSafely { mangaPill }
+        if (!hasMangaFireExtension) addSafely { mangaFire }
+        addSafely { mangaDex }
+        addSafely { mangaLib }
+        addSafely { SenkuroSource(senkuroBearerToken) }
+        addSafely { gutenberg }
+        addSafely { standardEbooks }
+        addSafely { wikisource }
+        addSafely { wikisourceEn }
+        addSafely { internetArchive }
         if (hasComXExtension) {
-            suwayomiSources.firstOrNull(ComXSource::matches)?.let { add(ComXSource(it.id)) }
+            suwayomiSources.firstOrNull(ComXSource::matches)?.let { info ->
+                addSafely { ComXSource(info.id) }
+            }
         } else {
-            add(ComXSource())
+            addSafely { ComXSource() }
         }
-        addAll(customConfigs.map { CustomApiSource(it) })
-        addAll(
-            suwayomiSources.filterNot(::isCoveredByDirectAdapter)
-                .map { info -> SuwayomiSource(info, suwayomiBaseUrl, senkuroBearerToken) },
-        )
+        customConfigs.forEach { config -> addSafely { CustomApiSource(config) } }
+        suwayomiSources.filterNot(::isCoveredByDirectAdapter)
+            .forEach { info ->
+                addSafely { SuwayomiSource(info, suwayomiBaseUrl, senkuroBearerToken) }
+            }
     }.distinctBy { it.id }
 
     /** Старые записи библиотеки должны открываться, даже если источник скрыт из каталога. */
@@ -162,10 +172,13 @@ object Sources {
         suwayomiSources: List<SuwayomiSourceInfo> = emptyList(),
         senkuroBearerToken: String = "",
     ): Source? = all(customConfigs, suwayomiBaseUrl, suwayomiSources, senkuroBearerToken).firstOrNull { it.id == id }
-        ?: suwayomiSources.firstOrNull { "suwayomi:${it.id}" == id }
-            ?.let { SuwayomiSource(it, suwayomiBaseUrl, senkuroBearerToken) }
-        ?: customConfigs.firstOrNull { "custom-${it.id}" == id }?.let { CustomApiSource(it) }
+        ?: runCatching {
+            suwayomiSources.firstOrNull { "suwayomi:${it.id}" == id }
+                ?.let { SuwayomiSource(it, suwayomiBaseUrl, senkuroBearerToken) }
+        }.getOrNull()
+        ?: customConfigs.firstOrNull { "custom-${it.id}" == id }
+            ?.let { config -> runCatching { CustomApiSource(config) }.getOrNull() }
         ?: WebLinkSource.takeIf { id == WebLinkSource.id }
-        ?: ComXSource().takeIf { id == ComXSource.DIRECT_ID }
-        ?: MangaFireSource().takeIf { id == MangaFireSource().id }
+        ?: runCatching { ComXSource().takeIf { id == ComXSource.DIRECT_ID } }.getOrNull()
+        ?: runCatching { MangaFireSource().takeIf { id == MangaFireSource().id } }.getOrNull()
 }
