@@ -1002,7 +1002,7 @@ class AppViewModel(
 
     fun checkRemanga() = serviceDiagnostics.checkRemanga()
 
-    fun checkSourceHealth(source: Source) = sourceHealthCoordinator.check(source)
+    fun checkSourceHealth(source: Source, deep: Boolean = true) = sourceHealthCoordinator.check(source, deep)
 
     fun checkAllSourceHealth(sources: List<Source>) = sourceHealthCoordinator.checkAll(sources)
 

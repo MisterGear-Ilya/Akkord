@@ -244,6 +244,7 @@ private fun SourceCard(
     val local = !source.online
     val healthColor = when (health.status) {
         SourceHealthStatus.OK -> Success
+        SourceHealthStatus.DEGRADED -> Amber
         SourceHealthStatus.EMPTY -> Amber
         SourceHealthStatus.ERROR -> MaterialTheme.colorScheme.error
         SourceHealthStatus.CHECKING -> Accent2
@@ -251,6 +252,7 @@ private fun SourceCard(
     }
     val healthLabel = when (health.status) {
         SourceHealthStatus.OK -> "работает"
+        SourceHealthStatus.DEGRADED -> "частично"
         SourceHealthStatus.EMPTY -> "пусто"
         SourceHealthStatus.ERROR -> "ошибка"
         SourceHealthStatus.CHECKING -> "проверка"
@@ -419,6 +421,7 @@ fun CatalogScreen(vm: AppViewModel, sourceId: String, state: AppState) {
                         sourceHealth.message,
                         color = when (sourceHealth.status) {
                             SourceHealthStatus.OK -> Success
+                            SourceHealthStatus.DEGRADED -> Amber
                             SourceHealthStatus.EMPTY -> Amber
                             SourceHealthStatus.ERROR -> MaterialTheme.colorScheme.error
                             else -> TextDim

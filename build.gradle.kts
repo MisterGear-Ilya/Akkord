@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "dev.akkord"
-version = "5.2.0"
+version = "6.8.0"
 
 kotlin {
     compilerOptions {
@@ -57,7 +57,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi)
             packageName = "Akkord"
-            packageVersion = "5.2.0"
+            packageVersion = "6.8.0"
             description = "Аккорд — читалка манги и книг с музыкой по частям главы"
             vendor = "Akkord"
         }

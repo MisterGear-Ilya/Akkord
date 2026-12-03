@@ -30,6 +30,7 @@ enum class SourceHealthStatus {
     UNKNOWN,
     CHECKING,
     OK,
+    DEGRADED,
     EMPTY,
     ERROR,
 }
@@ -51,7 +52,7 @@ internal class SourceHealthCoordinator(
 
     fun state(id: String): SourceHealth = _health.value[id] ?: SourceHealth()
 
-    fun check(source: Source) {
+    fun check(source: Source, deep: Boolean = false) {
         if (!repo.settings.sourceEnabled(source.id) && source.online) {
             update(source.id, SourceHealth(
                 status = SourceHealthStatus.ERROR,
@@ -63,22 +64,25 @@ internal class SourceHealthCoordinator(
         jobs[source.id]?.cancel()
         update(source.id, SourceHealth(
             status = SourceHealthStatus.CHECKING,
-            message = if (source.online) "Проверяю каталог…" else "Проверяю локальную папку…",
+            message = when {
+                deep -> "Проверяю каталог, главы и страницы…"
+                source.online -> "Проверяю каталог…"
+                else -> "Проверяю локальную папку…"
+            },
         ))
         jobs[source.id] = scope.launch(Dispatchers.IO) {
             semaphore.withPermit {
-                val started = System.currentTimeMillis()
-                val result = withTimeoutOrNull(if (source.online) 9_000L else 4_000L) {
+                val catalogResult = withTimeoutOrNull(if (source.online) 9_000L else 4_000L) {
                     runCatching { source.popular(0) }
                 }
                 val next = when {
-                    result == null -> SourceHealth(
+                    catalogResult == null -> SourceHealth(
                         status = SourceHealthStatus.ERROR,
                         message = "Источник не ответил за 9 секунд",
                         checkedAt = System.currentTimeMillis(),
                     )
-                    result.isFailure -> {
-                        val error = result.exceptionOrNull()
+                    catalogResult.isFailure -> {
+                        val error = catalogResult.exceptionOrNull()
                         if (error is CancellationException) throw error
                         SourceHealth(
                             status = SourceHealthStatus.ERROR,
@@ -87,21 +91,89 @@ internal class SourceHealthCoordinator(
                         )
                     }
                     else -> {
-                        val items = result.getOrDefault(emptyList())
-                        if (items.isEmpty()) SourceHealth(
-                            status = SourceHealthStatus.EMPTY,
-                            message = "Источник отвечает, но каталог пуст",
-                            checkedAt = System.currentTimeMillis(),
-                        ) else SourceHealth(
-                            status = SourceHealthStatus.OK,
-                            message = "Работает · ${items.size} на первой странице",
-                            sample = items.firstOrNull()?.title,
-                            checkedAt = System.currentTimeMillis(),
-                        )
+                        val items = catalogResult.getOrDefault(emptyList())
+                        if (items.isEmpty()) {
+                            SourceHealth(
+                                status = SourceHealthStatus.EMPTY,
+                                message = "Источник отвечает, но каталог пуст",
+                                checkedAt = System.currentTimeMillis(),
+                            )
+                        } else if (!deep) {
+                            SourceHealth(
+                                status = SourceHealthStatus.OK,
+                                message = "Каталог работает · ${items.size} на первой странице",
+                                sample = items.firstOrNull()?.title,
+                                checkedAt = System.currentTimeMillis(),
+                            )
+                        } else {
+                            deepCheck(source, items.first())
+                        }
                     }
                 }
                 update(source.id, next)
             }
+        }
+    }
+
+    private suspend fun deepCheck(source: Source, first: dev.akkord.core.Manga): SourceHealth {
+        val chaptersResult = withTimeoutOrNull(10_000L) {
+            runCatching { source.chapters(first) }
+        } ?: return SourceHealth(
+            status = SourceHealthStatus.DEGRADED,
+            message = "Каталог работает, но главы не ответили за 10 секунд",
+            sample = first.title,
+            checkedAt = System.currentTimeMillis(),
+        )
+        if (chaptersResult.isFailure) {
+            return SourceHealth(
+                status = SourceHealthStatus.DEGRADED,
+                message = "Каталог работает, главы: ${friendly(chaptersResult.exceptionOrNull())}",
+                sample = first.title,
+                checkedAt = System.currentTimeMillis(),
+            )
+        }
+        val chapters = chaptersResult.getOrDefault(emptyList())
+        if (chapters.isEmpty()) {
+            return SourceHealth(
+                status = SourceHealthStatus.DEGRADED,
+                message = "Каталог работает, но у первого тайтла нет глав",
+                sample = first.title,
+                checkedAt = System.currentTimeMillis(),
+            )
+        }
+        val chapter = chapters.first()
+        val contentResult = withTimeoutOrNull(14_000L) {
+            runCatching { source.load(chapter) }
+        } ?: return SourceHealth(
+            status = SourceHealthStatus.DEGRADED,
+            message = "Каталог и главы работают, страницы не ответили за 14 секунд",
+            sample = chapter.name,
+            checkedAt = System.currentTimeMillis(),
+        )
+        if (contentResult.isFailure) {
+            return SourceHealth(
+                status = SourceHealthStatus.DEGRADED,
+                message = "Каталог и главы работают, страницы: ${friendly(contentResult.exceptionOrNull())}",
+                sample = chapter.name,
+                checkedAt = System.currentTimeMillis(),
+            )
+        }
+        val content = contentResult.getOrNull()
+        val empty = content == null || (content.images.isEmpty() && content.blocks.isEmpty())
+        return if (empty) {
+            SourceHealth(
+                status = SourceHealthStatus.DEGRADED,
+                message = "Каталог и главы работают, но глава пустая или платная",
+                sample = chapter.name,
+                checkedAt = System.currentTimeMillis(),
+            )
+        } else {
+            SourceHealth(
+                status = SourceHealthStatus.OK,
+                message = "Каталог, главы и страницы работают",
+                sample = chapter.name,
+                checkedAt = System.currentTimeMillis(),
+            )
         }
     }
 

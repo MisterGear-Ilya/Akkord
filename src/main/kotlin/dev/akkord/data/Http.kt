@@ -56,12 +56,12 @@ object Http {
         url: String,
         headers: Map<String, String> = emptyMap(),
         timeout: Duration = Duration.ofSeconds(7),
-    ): HttpText {
+    ): HttpText = withRetries(url) {
         val resp = client.send(
             request(url, headers, timeout = timeout).GET().build(),
             HttpResponse.BodyHandlers.ofInputStream(),
         )
-        return resp.body().use { input ->
+        resp.body().use { input ->
             val length = resp.headers().firstValueAsLong("content-length").orElse(-1L)
             require(length < 0 || length <= MAX_TEXT_BYTES.toLong()) {
                 "Текстовый ответ превышает допустимый размер $MAX_TEXT_BYTES байт — $url"
@@ -80,16 +80,16 @@ object Http {
         }
     }
 
-    fun bytes(url: String, headers: Map<String, String> = emptyMap()): ByteArray {
+    fun bytes(url: String, headers: Map<String, String> = emptyMap()): ByteArray = withRetries(url) {
         val resp = client.send(
             request(url, headers, timeout = Duration.ofSeconds(45)).GET().build(),
             HttpResponse.BodyHandlers.ofInputStream(),
         )
-        return resp.body().use { body ->
+        resp.body().use { body ->
             if (resp.statusCode() >= 400) {
                 val snippet = readLimited(body, ERROR_BODY_LIMIT).toString(Charsets.UTF_8)
                     .replace(Regex("\\s+"), " ").take(180)
-                error("HTTP ${resp.statusCode()} — $url${if (snippet.isBlank()) "" else " — $snippet"}")
+                throw HttpStatusException(resp.statusCode(), url, snippet, null)
             }
             val length = resp.headers().firstValueAsLong("content-length").orElse(-1L)
             require(length < 0 || length <= MAX_DOWNLOAD_BYTES.toLong()) {
@@ -103,7 +103,7 @@ object Http {
      * Загружает именно изображение. Проверяет сигнатуру файла, чтобы HTML-заглушка
      * или страница «доступ запрещён» никогда не попала в кэш обложек.
      */
-    fun image(url: String, headers: Map<String, String> = emptyMap()): ByteArray {
+    fun image(url: String, headers: Map<String, String> = emptyMap()): ByteArray = withRetries(url) {
         val resp = client.send(
             request(url, headers, image = true, timeout = Duration.ofSeconds(45)).GET().build(),
             HttpResponse.BodyHandlers.ofInputStream(),
@@ -112,7 +112,7 @@ object Http {
             if (resp.statusCode() >= 400) {
                 val snippet = readLimited(body, ERROR_BODY_LIMIT).toString(Charsets.UTF_8)
                     .replace(Regex("\\s+"), " ").take(180)
-                error("HTTP ${resp.statusCode()} — $url${if (snippet.isBlank()) "" else " — $snippet"}")
+                throw HttpStatusException(resp.statusCode(), url, snippet, null)
             }
             val length = resp.headers().firstValueAsLong("content-length").orElse(-1L)
             require(length < 0 || length <= MAX_IMAGE_BYTES.toLong()) {
@@ -130,7 +130,35 @@ object Http {
             }
             error("$reason — $url")
         }
-        return data
+        data
+    }
+
+    /**
+     * Повторяет только транспортные ошибки и временные ответы сервера.
+     * 4xx (кроме 429) не повторяются: это ошибка запроса, а не сети.
+     */
+    private inline fun <T> withRetries(url: String, block: () -> T): T {
+        var attempt = 0
+        while (true) {
+            try {
+                return block()
+            } catch (error: Throwable) {
+                if (attempt >= MAX_ATTEMPTS - 1 || !retryable(error)) throw error
+                val waitMs = when (error) {
+                    is HttpStatusException -> (error.retryAfterSeconds ?: (1L shl attempt))
+                        .coerceIn(1L, 5L) * 1000L
+                    else -> (350L shl attempt).coerceAtMost(2500L)
+                }
+                Thread.sleep(waitMs)
+                attempt++
+            }
+        }
+    }
+
+    private fun retryable(error: Throwable): Boolean = when (error) {
+        is HttpStatusException -> error.status == 429 || error.status in 500..599
+        is IOException -> true
+        else -> false
     }
 
     private fun readLimited(input: InputStream, maxBytes: Int): ByteArray {
@@ -166,6 +194,7 @@ object Http {
     const val MAX_DOWNLOAD_BYTES = 128 * 1024 * 1024
     private const val MAX_TEXT_BYTES = 16 * 1024 * 1024
     private const val ERROR_BODY_LIMIT = 8 * 1024
+    private const val MAX_ATTEMPTS = 3
 
     private fun request(
         url: String,

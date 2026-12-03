@@ -1243,7 +1243,7 @@ fun SettingsScreen(vm: AppViewModel, state: AppState) {
 
         Section("О приложении", null, visible = show("Данные")) {
             Text(
-                "Akkord 5.2 · ${state.mangas.size} тайтлов · ${state.chapters.size} глав",
+                "Akkord 6.8 · ${state.mangas.size} тайтлов · ${state.chapters.size} глав",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(6.dp))
