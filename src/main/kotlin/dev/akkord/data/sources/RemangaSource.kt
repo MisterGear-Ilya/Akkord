@@ -154,6 +154,7 @@ class RemangaSource : Source, FormatAwareSource, FormatMetadataSource, ContinueF
         if (branches.isEmpty()) throw SourceUnavailable("Remanga не вернула ветки перевода для этого тайтла")
 
         val errors = ArrayList<String>()
+        var sawRawChapters = false
         for (branch in branches) {
             val branchId = branch.number("id")?.toLongOrNull() ?: continue
             val all = ArrayList<Chapter>()
@@ -169,6 +170,7 @@ class RemangaSource : Source, FormatAwareSource, FormatMetadataSource, ContinueF
                 }
                 val content = resultItems(root) ?: break
                 if (content.isEmpty()) break
+                sawRawChapters = true
                 all += parseChapters(content.mapNotNull { it as? JsonObject }, manga)
                 if (content.size < CHAPTER_PAGE_SIZE) break
                 page++
@@ -180,6 +182,12 @@ class RemangaSource : Source, FormatAwareSource, FormatMetadataSource, ContinueF
         }
         if (errors.isNotEmpty()) {
             throw SourceUnavailable("Remanga не смогла загрузить главы ни из одной ветки: ${errors.take(3).joinToString("; ")}")
+        }
+        if (sawRawChapters) {
+            throw SourceUnavailable(
+                "Все главы этого тайтла на Remanga платные или скрыты. " +
+                    "Выбери другой тайтл или главу, доступную бесплатно.",
+            )
         }
         emptyList()
     }

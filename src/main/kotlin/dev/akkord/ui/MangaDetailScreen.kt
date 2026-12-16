@@ -403,11 +403,13 @@ private fun DetailHeader(
                             Spacer(Modifier.weight(1f))
                             Text(progress.percentLabel, color = Accent2, style = MaterialTheme.typography.labelSmall)
                         }
+                        Spacer(Modifier.height(2.dp))
                         AkkordProgress(
                             value = (progress.chapterPercent / 100f).coerceIn(0f, 1f),
                             color = Accent2,
                             height = 4.dp,
                         )
+                        Spacer(Modifier.height(2.dp))
                         Text(progress.summary, color = TextDim, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -459,7 +461,7 @@ private fun DetailHeader(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(onClick = { vm.resume(manga) }) {
+                    Button(onClick = { vm.resume(manga) }, shape = ControlShape) {
                         Text(if (hasHistory) "Продолжить чтение" else "Читать")
                     }
                     if (inLibrary) {
@@ -468,11 +470,19 @@ private fun DetailHeader(
                                 if (otherSources.isNotEmpty()) showRemoveDialog = true
                                 else vm.removeFromLibrary(current)
                             },
+                            shape = ControlShape,
+                            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                contentColor = Danger,
+                            ),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Danger.copy(alpha = 0.45f)),
                         ) {
                             Text("Убрать из библиотеки")
                         }
                     } else {
-                        OutlinedButton(onClick = { vm.addToLibrary(manga) }) { Text("В библиотеку") }
+                        OutlinedButton(
+                            onClick = { vm.addToLibrary(manga) },
+                            shape = ControlShape,
+                        ) { Text("В библиотеку") }
                     }
                 }
                 FlowRow(

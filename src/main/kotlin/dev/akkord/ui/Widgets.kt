@@ -175,10 +175,11 @@ private fun gradientAverage(seed: String): Color {
 
 fun gradientFor(seed: String): Brush {
     val hue = ((seed.hashCode() ushr 8) and 0xFF) / 255f * 360f
-    val first = Color.hsv(hue, 0.24f, 0.32f)
-    val second = Color.hsv((hue + 32f) % 360f, 0.28f, 0.18f)
+    val first = Color.hsv(hue, 0.34f, 0.36f)
+    val second = Color.hsv((hue + 56f) % 360f, 0.42f, 0.16f)
     return Brush.linearGradient(listOf(first, second))
 }
+
 
 fun initialsOf(title: String): String {
     val words = title.split(' ', '-', '—', ':', '.', '\n').filter { it.isNotBlank() }
@@ -210,7 +211,7 @@ fun relativeTime(millis: Long): String {
 fun Cover(
     manga: Manga,
     modifier: Modifier = Modifier,
-    corner: Dp = 6.dp,
+    corner: Dp = 8.dp,
 ) {
     val candidates = remember(manga.coverFile, manga.coverUrl) {
         listOfNotNull(manga.coverFile, manga.coverUrl)
@@ -252,7 +253,7 @@ fun Cover(
     Box(
         modifier.clip(RoundedCornerShape(corner))
             .background(gradientFor(manga.title))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(corner)),
+            .border(1.dp, Border.copy(alpha = 0.55f), RoundedCornerShape(corner)),
         contentAlignment = Alignment.Center,
     ) {
         if (bitmap != null) {
@@ -270,10 +271,10 @@ fun Cover(
             ) {
                 Text(
                     initialsOf(displayTitle(manga)),
-                    fontFamily = UiFont,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = 0.75f),
+                    fontFamily = DisplayFont,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = Color.White.copy(alpha = 0.78f),
                 )
                 when {
                     failed -> {
@@ -307,12 +308,12 @@ fun Pill(text: String, modifier: Modifier = Modifier, color: Color? = null) {
     val tint = color ?: Accent
     Box(
         modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(tint.copy(alpha = 0.14f))
-            .border(1.dp, tint.copy(alpha = 0.28f), RoundedCornerShape(4.dp))
-            .padding(horizontal = 7.dp, vertical = 2.dp),
+            .clip(RoundedCornerShape(6.dp))
+            .background(tint.copy(alpha = 0.12f))
+            .border(1.dp, tint.copy(alpha = 0.32f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
-        Text(text, color = tint, style = MaterialTheme.typography.labelSmall)
+        Text(text, color = tint, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -330,30 +331,42 @@ fun MangaCard(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val border by animateColorAsState(
-        if (hovered) Accent.copy(alpha = 0.65f) else Border,
+        if (hovered) Accent.copy(alpha = 0.42f) else Color.Transparent,
         label = "card-border",
     )
+    val surface by animateColorAsState(
+        if (hovered) Surface2.copy(alpha = 0.55f) else Color.Transparent,
+        label = "card-surface",
+    )
 
-    val cardShape = RoundedCornerShape(if (dense) 9.dp else 12.dp)
+    val cardShape = RoundedCornerShape(if (dense) 11.dp else 16.dp)
+    val coverCorner = if (dense) 8.dp else 11.dp
     val body: @Composable () -> Unit = {
         Column(
             modifier
                 .clip(cardShape)
-                .background(if (hovered) Surface2 else Surface1)
+                .background(surface)
                 .border(1.dp, border, cardShape)
                 .clickable(interactionSource = interaction, indication = null, onClick = onClick)
                 .hoverableSource(interaction)
-                .padding(if (dense) 4.dp else 7.dp),
+                .padding(if (dense) 4.dp else 6.dp),
         ) {
             Box {
-                Cover(manga, Modifier.fillMaxWidth().aspectRatio(0.70f), 5.dp)
+                Cover(manga, Modifier.fillMaxWidth().aspectRatio(0.70f), coverCorner)
+                Box(
+                    Modifier.matchParentSize().clip(RoundedCornerShape(coverCorner)).background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Transparent, Ink.copy(alpha = 0.78f)),
+                        ),
+                    ),
+                )
                 if (unread > 0) {
                     Box(
-                        Modifier.align(Alignment.TopEnd).padding(5.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Ink.copy(alpha = 0.88f))
-                            .border(1.dp, Accent.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        Modifier.align(Alignment.TopEnd).padding(6.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Ink.copy(alpha = 0.82f))
+                            .border(1.dp, Accent.copy(alpha = 0.45f), RoundedCornerShape(50))
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
                     ) {
                         Text(
                             unread.toString(),
@@ -406,21 +419,28 @@ fun MangaCard(
                     }
                 }
             }
-            Spacer(Modifier.height(if (dense) 5.dp else 8.dp))
+            Spacer(Modifier.height(if (dense) 6.dp else 10.dp))
             Text(
                 displayTitle(manga),
                 softWrap = !dense,
                 maxLines = if (dense) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
-                style = if (dense) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleMedium,
+                color = TextMain,
+                style = if (dense) {
+                    MaterialTheme.typography.labelMedium
+                } else {
+                    MaterialTheme.typography.titleMedium
+                },
+                fontWeight = FontWeight.SemiBold,
+                modifier = if (dense) Modifier else Modifier.padding(horizontal = 2.dp),
             )
             if (!dense) {
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(3.dp))
                 val subtitle = manga.author ?: manga.format.label.takeUnless {
                     manga.format == dev.akkord.core.MangaFormat.UNKNOWN
                 } ?: if (manga.kind == dev.akkord.core.ContentKind.BOOK) "Книга" else "Манга"
                 Row(
-                    Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -593,22 +613,22 @@ fun PageImageFit(ref: String, modifier: Modifier = Modifier) {
 @Composable
 fun EmptyState(title: String, subtitle: String, modifier: Modifier = Modifier) {
     Column(
-        modifier.padding(28.dp),
+        modifier.padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Box(
-            Modifier.size(40.dp)
-                .clip(RoundedCornerShape(8.dp))
+            Modifier.size(54.dp)
+                .clip(RoundedCornerShape(18.dp))
                 .background(Surface1)
-                .border(1.dp, Border, RoundedCornerShape(8.dp)),
+                .border(1.dp, Border.copy(alpha = 0.75f), RoundedCornerShape(18.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            AkkordIcon(Glyph.BOOK, Modifier.size(18.dp), TextDim)
+            AkkordIcon(Glyph.BOOK, Modifier.size(22.dp), Accent)
         }
-        Spacer(Modifier.height(12.dp))
-        Text(title, style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(16.dp))
+        Text(title, style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(6.dp))
         Text(
             subtitle,
             color = TextDim,
@@ -623,7 +643,7 @@ fun AkkordProgress(
     value: Float,
     modifier: Modifier = Modifier,
     height: Dp = 3.dp,
-    color: Color = Accent,
+    color: Color = Accent2,
 ) {
     androidx.compose.foundation.Canvas(modifier.fillMaxWidth().height(height)) {
         val radius = size.height / 2f
@@ -656,17 +676,17 @@ fun AkkordChip(
     Surface(
         modifier = modifier.clickable(onClick = onClick).hoverable(interaction),
         color = when {
-            selected -> tint.copy(alpha = 0.16f)
+            selected -> Accent.copy(alpha = 0.14f)
             hovered -> Surface2
-            else -> Surface1
+            else -> Surface1.copy(alpha = 0.72f)
         },
-        shape = RoundedCornerShape(6.dp),
+        shape = RoundedCornerShape(9.dp),
         border = BorderStroke(
             1.dp,
             when {
-                selected -> tint.copy(alpha = 0.65f)
+                selected -> Accent.copy(alpha = 0.55f)
                 hovered -> Border
-                else -> Border.copy(alpha = 0.7f)
+                else -> Border.copy(alpha = 0.55f)
             },
         ),
     ) {
@@ -676,7 +696,7 @@ fun AkkordChip(
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
         )
     }
 }

@@ -53,7 +53,7 @@ private val DefaultPalette = AkkordPalette(
     success = Color(0xFF79B89B),
     danger = Color(0xFFD97882),
     textMain = Color(0xFFE8ECF4),
-    textDim = Color(0xFF8D98AD),
+    textDim = Color(0xFF97A2B8),
 )
 
 private val AtelierPalette = AkkordPalette(
@@ -74,20 +74,20 @@ private val AtelierPalette = AkkordPalette(
 )
 
 private val SakuraPalette = AkkordPalette(
-    ink = Color(0xFF0A0912),
-    surface0 = Color(0xFF12101C),
-    surface1 = Color(0xFF181426),
-    surface2 = Color(0xFF221B33),
-    surface3 = Color(0xFF2E2442),
-    border = Color(0xFF3B3053),
-    accent = Color(0xFFFF8FBE),
-    accentDim = Color(0xFFA85378),
-    accent2 = Color(0xFF72D6D0),
-    amber = Color(0xFFF4C86C),
-    success = Color(0xFF7BD6A3),
-    danger = Color(0xFFF07178),
-    textMain = Color(0xFFF8EEF7),
-    textDim = Color(0xFFA99BB5),
+    ink = Color(0xFF0F0B12),
+    surface0 = Color(0xFF16111A),
+    surface1 = Color(0xFF1D1722),
+    surface2 = Color(0xFF27202E),
+    surface3 = Color(0xFF342A3D),
+    border = Color(0xFF3A2F46),
+    accent = Color(0xFFE48BA7),
+    accentDim = Color(0xFF8F5368),
+    accent2 = Color(0xFF7FB7AD),
+    amber = Color(0xFFD8B27E),
+    success = Color(0xFF7EB69A),
+    danger = Color(0xFFE07A84),
+    textMain = Color(0xFFF4EDF2),
+    textDim = Color(0xFFB7A9BC),
 )
 
 private val ShonenPalette = AkkordPalette(
@@ -147,13 +147,17 @@ val AkkordAnime: Boolean @Composable get() = LocalAnimeStyle.current
 
 val Hairline: Color @Composable get() = Border.copy(alpha = 0.85f)
 
-val PanelShape = RoundedCornerShape(8.dp)
+val PanelShape = RoundedCornerShape(12.dp)
+val CardShape = RoundedCornerShape(16.dp)
+val ControlShape = RoundedCornerShape(10.dp)
+val CompactShape = RoundedCornerShape(8.dp)
 
 val AkkordEyebrow: TextStyle @Composable
     get() = MaterialTheme.typography.labelSmall.copy(
         fontFamily = UiFont,
-        fontWeight = FontWeight.Medium,
-        letterSpacing = 0.4.sp,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 10.sp,
+        letterSpacing = 1.2.sp,
     )
 
 private fun paletteFor(settings: Settings): AkkordPalette {
@@ -182,39 +186,39 @@ private fun paletteFor(settings: Settings): AkkordPalette {
     }
     return when (settings.accentPreset.uppercase()) {
         "SAKURA" -> base.copy(
-            accent = Color(0xFFFF8FBE),
-            accentDim = Color(0xFFA85378),
-            accent2 = Color(0xFF72D6D0),
+            accent = Color(0xFFE48BA7),
+            accentDim = Color(0xFF8F5368),
+            accent2 = Color(0xFF7FB7AD),
         )
         "CYAN" -> base.copy(
-            accent = Color(0xFF67DDE8),
-            accentDim = Color(0xFF3B8E96),
-            accent2 = Color(0xFFFF8FBE),
+            accent = Color(0xFF72C7CE),
+            accentDim = Color(0xFF3F8088),
+            accent2 = Color(0xFFE4A1B8),
         )
         "MINT" -> base.copy(
-            accent = Color(0xFF63B89B),
-            accentDim = Color(0xFF3E7A66),
-            accent2 = Color(0xFF78A9C9),
+            accent = Color(0xFF76B79F),
+            accentDim = Color(0xFF487B69),
+            accent2 = Color(0xFF9B9ACF),
         )
         "ROSE" -> base.copy(
-            accent = Color(0xFFD17D8E),
-            accentDim = Color(0xFF8A4F5B),
-            accent2 = Color(0xFFD9A773),
+            accent = Color(0xFFD98A9A),
+            accentDim = Color(0xFF8B5561),
+            accent2 = Color(0xFFD2AD80),
         )
         "SKY" -> base.copy(
-            accent = Color(0xFF6BA4D9),
-            accentDim = Color(0xFF456D94),
-            accent2 = Color(0xFF67B3A8),
+            accent = Color(0xFF7BA9D6),
+            accentDim = Color(0xFF4C738F),
+            accent2 = Color(0xFF7EB7AC),
         )
         "BRASS" -> base.copy(
-            accent = Color(0xFFD99652),
-            accentDim = Color(0xFF8C5F32),
-            accent2 = Color(0xFF63ADA0),
+            accent = Color(0xFFD29A5C),
+            accentDim = Color(0xFF886035),
+            accent2 = Color(0xFF7DAF9F),
         )
         "LAVENDER" -> base.copy(
-            accent = Color(0xFF9688CC),
-            accentDim = Color(0xFF62578A),
-            accent2 = Color(0xFF63ADA0),
+            accent = Color(0xFFA99BD6),
+            accentDim = Color(0xFF6F6599),
+            accent2 = Color(0xFF86B3A3),
         )
         else -> base
     }
@@ -222,7 +226,7 @@ private fun paletteFor(settings: Settings): AkkordPalette {
 
 private fun ui(
     size: Int,
-    lineHeight: Int = (size * 1.4f).toInt(),
+    lineHeight: Int = (size * 1.42f).toInt(),
     weight: FontWeight = FontWeight.Normal,
     spacing: Double = 0.0,
 ) = TextStyle(
@@ -233,17 +237,31 @@ private fun ui(
     letterSpacing = spacing.sp,
 )
 
+/** Крупные заголовки — антиква: она задаёт редакционный характер всего приложения. */
+private fun display(
+    size: Int,
+    lineHeight: Int,
+    weight: FontWeight = FontWeight.Normal,
+    spacing: Double = -0.2,
+) = TextStyle(
+    fontFamily = DisplayFont,
+    fontWeight = weight,
+    fontSize = size.sp,
+    lineHeight = lineHeight.sp,
+    letterSpacing = spacing.sp,
+)
+
 private val typography = Typography(
-    displayLarge = ui(30, 36, FontWeight.SemiBold, -0.3),
-    displayMedium = ui(26, 32, FontWeight.SemiBold, -0.2),
-    displaySmall = ui(24, 30, FontWeight.SemiBold, -0.2),
-    headlineLarge = ui(20, 26, FontWeight.SemiBold, -0.1),
-    headlineMedium = ui(17, 23, FontWeight.SemiBold, -0.1),
-    headlineSmall = ui(15, 21, FontWeight.SemiBold),
-    titleLarge = ui(15, 21, FontWeight.SemiBold),
-    titleMedium = ui(13, 19, FontWeight.SemiBold),
-    titleSmall = ui(12, 17, FontWeight.SemiBold),
-    bodyLarge = ui(14, 21),
+    displayLarge = display(36, 42, FontWeight.Normal, -0.4),
+    displayMedium = display(30, 36, FontWeight.Normal, -0.3),
+    displaySmall = display(28, 34, FontWeight.Normal, -0.2),
+    headlineLarge = display(24, 30, FontWeight.Normal, -0.1),
+    headlineMedium = display(20, 26, FontWeight.Normal, -0.1),
+    headlineSmall = display(18, 24, FontWeight.Normal, 0.0),
+    titleLarge = ui(15, 20, FontWeight.SemiBold),
+    titleMedium = ui(14, 19, FontWeight.SemiBold),
+    titleSmall = ui(13, 17, FontWeight.SemiBold),
+    bodyLarge = ui(14, 22),
     bodyMedium = ui(13, 19),
     bodySmall = ui(12, 17),
     labelLarge = ui(12, 16, FontWeight.Medium),
@@ -252,21 +270,27 @@ private val typography = Typography(
 )
 
 private val animeTypography = typography.copy(
-    displayLarge = typography.displayLarge.copy(fontFamily = AnimeFont, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp),
-    displayMedium = typography.displayMedium.copy(fontFamily = AnimeFont, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp),
-    displaySmall = typography.displaySmall.copy(fontFamily = AnimeFont, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp),
-    headlineLarge = typography.headlineLarge.copy(fontFamily = AnimeFont, fontWeight = FontWeight.SemiBold),
-    headlineMedium = typography.headlineMedium.copy(fontFamily = AnimeFont, fontWeight = FontWeight.SemiBold),
-    headlineSmall = typography.headlineSmall.copy(fontFamily = AnimeFont, fontWeight = FontWeight.SemiBold),
+    displayLarge = animeTypographyBase(36, 42),
+    displayMedium = animeTypographyBase(30, 36),
+    displaySmall = animeTypographyBase(28, 34),
+    headlineLarge = animeTypographyBase(24, 30),
+    headlineMedium = animeTypographyBase(20, 26),
+    headlineSmall = animeTypographyBase(18, 24),
     titleLarge = typography.titleLarge.copy(fontFamily = AnimeFont, fontWeight = FontWeight.SemiBold),
+)
+
+private fun animeTypographyBase(size: Int, lineHeight: Int) = TextStyle(
+    fontFamily = AnimeFont,
+    fontWeight = FontWeight.Bold,
+    fontSize = size.sp,
+    lineHeight = lineHeight.sp,
+    letterSpacing = 0.2.sp,
 )
 
 @Composable
 fun AkkordTheme(settings: Settings = Settings(), content: @Composable () -> Unit) {
     val palette = paletteFor(settings)
-    val animeStyle =
-        settings.appearancePreset.uppercase() in setOf("SAKURA", "SHONEN", "SEINEN") ||
-            settings.accentPreset.uppercase() in setOf("SAKURA", "CYAN")
+    val animeStyle = settings.appearancePreset.uppercase() in setOf("SHONEN", "SEINEN")
     val scheme = darkColorScheme(
         primary = palette.accent,
         onPrimary = Color(0xFF12100E),

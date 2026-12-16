@@ -346,9 +346,9 @@ internal fun TitleReadingModeDialog(
         Surface(
             modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 640.dp),
             color = Surface1,
-            shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, Border),
-            shadowElevation = 22.dp,
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, Border.copy(alpha = 0.75f)),
+            shadowElevation = 24.dp,
         ) {
             Column(
                 Modifier.padding(18.dp),
@@ -443,8 +443,15 @@ internal fun TitleReadingModeDialog(
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = onDismiss) { Text("Отмена") }
-                    Button(onClick = { onSelect(selected) }, shape = RoundedCornerShape(6.dp)) {
+                    TextButton(
+                        onClick = onDismiss,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    ) { Text("Отмена") }
+                    Button(
+                        onClick = { onSelect(selected) },
+                        shape = ControlShape,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
                         AkkordIcon(Glyph.PLAY, Modifier.size(12.dp), MaterialTheme.colorScheme.onPrimary)
                         Spacer(Modifier.width(6.dp))
                         Text(confirmLabel)
@@ -463,9 +470,9 @@ private fun ReadingChoiceCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.height(132.dp).clickable(onClick = onSelect),
+        modifier = modifier.height(138.dp).clickable(onClick = onSelect),
         color = if (selected) Accent.copy(alpha = 0.10f) else Surface0,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(14.dp),
         border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) Accent else Border),
     ) {
         Column(
@@ -609,9 +616,9 @@ private fun WorkbenchTopBar(
     mobile: Boolean,
 ) {
     val crumb = breadcrumbFor(screen, detailTitle)
-    Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Surface1, Surface0)))) {
+    Column(Modifier.fillMaxWidth().background(Surface0.copy(alpha = 0.92f))) {
         Row(
-            Modifier.fillMaxWidth().height(42.dp).padding(horizontal = 10.dp),
+            Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -717,7 +724,7 @@ private fun WorkbenchTopBar(
                 onClick = openSettings,
             )
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Border))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Border.copy(alpha = 0.7f)))
     }
 }
 
@@ -731,15 +738,15 @@ private fun SearchTrigger(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     Surface(
-        modifier = modifier.height(28.dp).clickable(onClick = onClick).hoverable(interaction),
-        color = if (hovered) Surface2 else Surface1,
-        shape = RoundedCornerShape(6.dp),
-        border = BorderStroke(1.dp, if (hovered) Accent.copy(alpha = 0.55f) else Border),
+        modifier = modifier.height(30.dp).clickable(onClick = onClick).hoverable(interaction),
+        color = if (hovered) Surface2 else Surface1.copy(alpha = 0.62f),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, if (hovered) Accent.copy(alpha = 0.45f) else Border.copy(alpha = 0.65f)),
     ) {
         Row(
-            Modifier.padding(horizontal = 8.dp),
+            Modifier.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             AkkordIcon(Glyph.SEARCH, Modifier.size(13.dp), if (hovered) Accent else TextDim)
             if (!compact) {
@@ -837,8 +844,8 @@ private fun TopIconButton(
     IconButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(28.dp).clip(RoundedCornerShape(5.dp))
-            .background(if (hovered && enabled) Surface2 else Color.Transparent)
+        modifier = Modifier.size(30.dp).clip(RoundedCornerShape(9.dp))
+            .background(if (hovered && enabled) Surface2.copy(alpha = 0.8f) else Color.Transparent)
             .hoverable(interaction)
             .semantics { contentDescription = description },
     ) {
@@ -866,7 +873,7 @@ private fun WorkbenchSidebar(
     onToggleCompact: () -> Unit,
 ) {
     var mode by remember { mutableStateOf(SidebarMode.NAV) }
-    val width = if (compact) 52.dp else 228.dp
+    val width = if (compact) 54.dp else 236.dp
 
     val libraryGroups = remember(state.mangas, state.chapters, state.history, state.settings.crossSourceLibrary) {
         groupLibrary(
@@ -884,19 +891,46 @@ private fun WorkbenchSidebar(
     Row(Modifier.width(width).fillMaxHeight()) {
         Column(
             Modifier.weight(1f).fillMaxHeight()
-                .background(Brush.horizontalGradient(listOf(Surface0, Surface1.copy(alpha = 0.65f), Surface0)))
-                .padding(horizontal = if (compact) 6.dp else 8.dp, vertical = 8.dp),
+                .background(Brush.verticalGradient(listOf(Surface0, Ink.copy(alpha = 0.94f))))
+                .padding(horizontal = if (compact) 6.dp else 10.dp, vertical = 10.dp),
         ) {
             if (!compact) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
+                            .background(Brush.linearGradient(listOf(Accent, Accent2))),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "A",
+                            color = Ink,
+                            fontFamily = DisplayFont,
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            "Akkord",
+                            color = TextMain,
+                            fontFamily = DisplayFont,
+                            fontSize = 22.sp,
+                            lineHeight = 24.sp,
+                        )
+                        Text("ЧИТАЛЬНЫЙ ЗАЛ", style = AkkordEyebrow, color = TextDim)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
                 // Переключатель режимов панели: Навигация / Быстрая полка
                 Row(
                     Modifier.fillMaxWidth()
-                        .height(28.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Surface1)
-                        .border(1.dp, Border, RoundedCornerShape(6.dp))
-                        .padding(2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        .height(30.dp)
+                        .padding(horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     SidebarTabButton(
                         text = "Меню",
@@ -1118,45 +1152,34 @@ private fun WorkbenchRuler() {
 
 @Composable
 private fun WorkbenchBackdrop() {
+    val accent = Accent
+    val accent2 = Accent2
+    val ink = Ink
     Canvas(Modifier.fillMaxSize()) {
-        val step = 34.dp.toPx()
-        val minor = Color.White.copy(alpha = 0.012f)
-        val major = Color.White.copy(alpha = 0.022f)
-        var x = 0f
-        var ix = 0
-        while (x <= size.width) {
-            drawLine(if (ix % 4 == 0) major else minor, Offset(x, 0f), Offset(x, size.height), 1f)
-            x += step
-            ix++
-        }
-        var y = 0f
-        var iy = 0
-        while (y <= size.height) {
-            drawLine(if (iy % 4 == 0) major else minor, Offset(0f, y), Offset(size.width, y), 1f)
-            y += step
-            iy++
-        }
-
-        val mark = Color.White.copy(alpha = 0.085f)
-        val inset = 10.dp.toPx()
-        val len = 16.dp.toPx()
-        drawLine(mark, Offset(inset, inset), Offset(inset + len, inset), 1f)
-        drawLine(mark, Offset(inset, inset), Offset(inset, inset + len), 1f)
-        drawLine(mark, Offset(size.width - inset, inset), Offset(size.width - inset - len, inset), 1f)
-        drawLine(mark, Offset(size.width - inset, inset), Offset(size.width - inset, inset + len), 1f)
-        drawLine(mark, Offset(inset, size.height - inset), Offset(inset + len, size.height - inset), 1f)
-        drawLine(mark, Offset(inset, size.height - inset), Offset(inset, size.height - inset - len), 1f)
-        drawLine(
-            mark,
-            Offset(size.width - inset, size.height - inset),
-            Offset(size.width - inset - len, size.height - inset),
-            1f,
+        // Мягкое цветное свечение от активной темы вместо технической сетки:
+        // фон остаётся спокойным, но перестаёт выглядеть пустым админ-дашбордом.
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    accent.copy(alpha = 0.085f),
+                    accent.copy(alpha = 0.022f),
+                    Color.Transparent,
+                ),
+                center = Offset(size.width * 0.18f, size.height * 0.02f),
+                radius = size.width * 0.72f,
+            ),
         )
-        drawLine(
-            mark,
-            Offset(size.width - inset, size.height - inset),
-            Offset(size.width - inset, size.height - inset - len),
-            1f,
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(accent2.copy(alpha = 0.055f), Color.Transparent),
+                center = Offset(size.width * 0.94f, size.height * 0.94f),
+                radius = size.width * 0.58f,
+            ),
+        )
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.Transparent, ink.copy(alpha = 0.34f)),
+            ),
         )
     }
 }
@@ -1165,13 +1188,13 @@ private fun WorkbenchBackdrop() {
 private fun SidebarGroupLabel(index: String, label: String, compact: Boolean) {
     if (compact) return
     Row(
-        Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, bottom = 3.dp, end = 6.dp),
+        Modifier.fillMaxWidth().padding(start = 10.dp, top = 12.dp, bottom = 5.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Text(
             index,
-            color = TextDim.copy(alpha = 0.7f),
+            color = Accent.copy(alpha = 0.8f),
             fontFamily = MonoFont,
             fontSize = 9.sp,
         )
@@ -1233,17 +1256,23 @@ private fun SidebarTabButton(
         modifier
             .fillMaxHeight()
             .clip(RoundedCornerShape(7.dp))
-            .background(if (selected) Surface3 else Color.Transparent)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text,
-            color = if (selected) TextMain else TextDim,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text,
+                color = if (selected) TextMain else TextDim,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+            )
+            Spacer(Modifier.height(4.dp))
+            Box(
+                Modifier.width(18.dp).height(2.dp).clip(RoundedCornerShape(2.dp))
+                    .background(if (selected) Accent else Color.Transparent),
+            )
+        }
     }
 }
 
@@ -1377,28 +1406,28 @@ private fun SidebarItem(
     val hovered by interaction.collectIsHoveredAsState()
     val background by animateColorAsState(
         when {
-            selected -> Surface2
-            hovered -> Surface1
+            selected -> Accent.copy(alpha = 0.13f)
+            hovered -> Surface1.copy(alpha = 0.78f)
             else -> Color.Transparent
         },
         label = "nav-bg",
     )
     Row(
         Modifier.fillMaxWidth()
-            .height(32.dp)
-            .padding(vertical = 1.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .height(36.dp)
+            .padding(vertical = 2.dp)
+            .clip(RoundedCornerShape(10.dp))
             .background(background)
             .clickable(onClick = onClick)
             .hoverable(interaction)
             .semantics { contentDescription = label }
-            .padding(horizontal = if (compact) 0.dp else 8.dp),
+            .padding(horizontal = if (compact) 0.dp else 9.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (compact) Arrangement.Center else Arrangement.spacedBy(9.dp),
+        horizontalArrangement = if (compact) Arrangement.Center else Arrangement.spacedBy(10.dp),
     ) {
         if (!compact) {
             Box(
-                Modifier.width(2.dp).height(if (selected) 14.dp else 0.dp)
+                Modifier.width(3.dp).height(if (selected) 18.dp else 0.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(if (selected) Accent else Color.Transparent),
             )
@@ -1420,9 +1449,9 @@ private fun SidebarItem(
             )
             if (badge > 0) {
                 Box(
-                    Modifier.clip(RoundedCornerShape(4.dp))
+                    Modifier.clip(RoundedCornerShape(50))
                         .background(Accent)
-                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
                 ) {
                     Text(
                         "$badge",
@@ -1510,10 +1539,10 @@ private fun WorkbenchStatusBar(
     onOpenPalette: () -> Unit,
 ) {
     val unread = remember(state.chapters) { state.chapters.count { !it.read } }
-    Column(Modifier.fillMaxWidth().background(Surface0)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Border))
+    Column(Modifier.fillMaxWidth().background(Surface0.copy(alpha = 0.72f))) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Border.copy(alpha = 0.6f)))
         Row(
-            Modifier.fillMaxWidth().height(25.dp).padding(horizontal = 12.dp),
+            Modifier.fillMaxWidth().height(26.dp).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -1649,18 +1678,24 @@ private fun MiniPlayer(
     onToggle: () -> Unit,
     onStop: () -> Unit,
 ) {
+    val shape = RoundedCornerShape(14.dp)
     Surface(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-        color = Surface1,
-        shape = RoundedCornerShape(6.dp),
-        border = BorderStroke(1.dp, Border),
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        color = Surface2.copy(alpha = 0.88f),
+        shape = shape,
+        border = BorderStroke(1.dp, Border.copy(alpha = 0.72f)),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
         ) {
-            AkkordIcon(Glyph.MUSIC, Modifier.size(15.dp), Accent2)
+            Box(
+                Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(Accent2.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                AkkordIcon(Glyph.MUSIC, Modifier.size(15.dp), Accent2)
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     title,

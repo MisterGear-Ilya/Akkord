@@ -90,7 +90,10 @@ class MangaDexSource : Source, FormatAwareSource {
 
         val failure = firstFailure?.message
         if (failure != null) throw SourceUnavailable("MangaDex: не удалось загрузить список глав: $failure")
-        emptyList()
+        throw SourceUnavailable(
+            "MangaDex: у этого тайтла нет глав, доступных для чтения внутри Akkord. " +
+                "Часть глав ведёт на официальные сайты и не содержит страниц.",
+        )
     }
 
     private fun loadChapterFeed(manga: Manga, languages: List<String>?): List<Chapter> {
@@ -123,6 +126,9 @@ class MangaDexSource : Source, FormatAwareSource {
         val item = element.objectOrNull() ?: return null
         val id = item.string("id") ?: return null
         val attributes = item["attributes"]?.objectOrNull() ?: return null
+        // Главы-ссылки на официальные сайты не содержат страниц и не могут
+        // открыться внутри Akkord. Не показываем их как обычные главы.
+        if (!attributes.string("externalUrl").isNullOrBlank()) return null
         val pages = attributes.string("pages")?.toIntOrNull()?.coerceAtLeast(0) ?: 0
         val number = attributes.string("chapter")?.toDoubleOrNull() ?: -1.0
         val volume = attributes.string("volume")?.toDoubleOrNull() ?: -1.0

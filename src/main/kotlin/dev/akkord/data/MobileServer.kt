@@ -56,6 +56,7 @@ class MobileServer(
 
     private val sessions = ConcurrentHashMap<String, Session>()
     private val payloads = ConcurrentHashMap<String, ChapterPayload>()
+    private val payloadErrors = ConcurrentHashMap<String, String>()
     private var http: HttpServer? = null
     private var discoverySocket: DatagramSocket? = null
     private var discoveryThread: Thread? = null
@@ -271,7 +272,7 @@ class MobileServer(
     }
 
     private fun chapterPayload(id: String): JsonElement {
-        val payload = payloadFor(id) ?: return error("Глава не загрузилась")
+        val payload = payloadFor(id) ?: return error(payloadErrors[id] ?: "Глава не загрузилась")
         val session = sessions[id]
         val chapter = session?.chapter ?: repo.chapter(id)
         val manga = session?.manga ?: chapter?.let { repo.manga(it.mangaId) }
@@ -297,8 +298,18 @@ class MobileServer(
         payloads[id]?.let { return it }
         repo.offlinePayload(id)?.let { payloads[id] = it; return it }
         val session = sessions[id] ?: findSession(id) ?: return null
-        val source = sourceById(session.chapter.sourceId ?: session.manga.sourceId) ?: return null
-        val loaded = runCatching { runBlocking { source.load(session.chapter) } }.getOrNull() ?: return null
+        val source = sourceById(session.chapter.sourceId ?: session.manga.sourceId) ?: run {
+            payloadErrors[id] = "Источник главы не подключён"
+            return null
+        }
+        val result = runCatching { runBlocking { source.load(session.chapter) } }
+        val loaded = result.getOrNull()
+        if (loaded == null) {
+            payloadErrors[id] = result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                ?: "Глава не загрузилась"
+            return null
+        }
+        payloadErrors.remove(id)
         payloads[id] = loaded
         return loaded
     }

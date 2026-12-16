@@ -9,6 +9,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 class MangaDexSourceTest {
 
@@ -123,6 +124,29 @@ class MangaDexSourceTest {
         assertEquals("chapter-1", chapter.url)
         assertEquals(0, chapter.pageCount)
         assertEquals("Глава 1 — First chapter", chapter.name)
+    }
+
+    @Test
+    fun externalOfficialChaptersAreSkipped() {
+        val manga = Manga(
+            id = "mangadex:123",
+            sourceId = "mangadex",
+            url = "123",
+            title = "Licensed Manhwa",
+            kind = ContentKind.MANGA,
+            format = MangaFormat.MANHWA,
+        )
+        val external = Json.parseToJsonElement(
+            """{"id":"external-1","attributes":{"chapter":"1","pages":0,"externalUrl":"https://example.com/official"}}""",
+        )
+        val internal = Json.parseToJsonElement(
+            """{"id":"internal-1","attributes":{"chapter":"2","pages":12}}""",
+        )
+
+        assertNull(source.mapChapter(external, manga, emptyMap()))
+        val chapter = source.mapChapter(internal, manga, emptyMap())
+        assertNotNull(chapter)
+        assertEquals(12, chapter.pageCount)
     }
 
 }

@@ -2,6 +2,7 @@ package dev.akkord.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -39,6 +40,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -99,8 +103,8 @@ fun HomeScreen(vm: AppViewModel, state: AppState) {
     Box(Modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxSize().verticalScroll(scrollState)
-                .padding(start = 22.dp, end = 34.dp, top = 18.dp, bottom = 22.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+                .padding(start = 26.dp, end = 36.dp, top = 24.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
         // Шапка рабочего стола
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -108,6 +112,7 @@ fun HomeScreen(vm: AppViewModel, state: AppState) {
             if (stacked) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("ЧИТАЛЬНЫЙ ЗАЛ", style = AkkordEyebrow, color = Accent)
                         Text("Обзор", style = MaterialTheme.typography.displaySmall)
                         Text(
                             "${titles.size} ${pluralRu(titles.size, "произведение", "произведения", "произведений")} · $unread непрочитанных глав",
@@ -135,6 +140,7 @@ fun HomeScreen(vm: AppViewModel, state: AppState) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("ЧИТАЛЬНЫЙ ЗАЛ", style = AkkordEyebrow, color = Accent)
                         Text("Обзор", style = MaterialTheme.typography.displaySmall)
                         Text(
                             "${titles.size} ${pluralRu(titles.size, "произведение", "произведения", "произведений")} · $unread непрочитанных глав",
@@ -247,25 +253,30 @@ private fun ActiveReadingPanel(
     onResume: () -> Unit,
     onDetails: () -> Unit,
 ) {
-    Surface(
-        Modifier.fillMaxWidth(),
-        color = Surface1,
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, Border),
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        Modifier.fillMaxWidth()
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(Surface2, Surface1.copy(alpha = 0.96f), Ink.copy(alpha = 0.72f)),
+                ),
+            )
+            .border(1.dp, Border.copy(alpha = 0.72f), shape),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(14.dp),
+            Modifier.fillMaxWidth().padding(18.dp),
             verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Cover(
                 manga,
-                Modifier.width(88.dp).height(126.dp).clickable(onClick = onDetails),
-                corner = 5.dp,
+                Modifier.width(104.dp).height(150.dp).clickable(onClick = onDetails),
+                corner = 12.dp,
             )
             Column(
                 Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -290,10 +301,12 @@ private fun ActiveReadingPanel(
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("ПРОДОЛЖИТЬ ЧТЕНИЕ", style = AkkordEyebrow, color = Accent)
                     Text(
                         displayTitle(manga),
                         style = MaterialTheme.typography.headlineLarge,
+                        color = TextMain,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -304,8 +317,8 @@ private fun ActiveReadingPanel(
 
                 if (progress != null && progress.hasProgress) {
                     Column(
-                        Modifier.width(320.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         AkkordProgress(
                             value = (progress.chapterPercent / 100f).coerceIn(0f, 1f),
@@ -339,8 +352,8 @@ private fun ActiveReadingPanel(
                 ) {
                     Button(
                         onClick = onResume,
-                        shape = RoundedCornerShape(6.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        shape = ControlShape,
+                        contentPadding = PaddingValues(horizontal = 15.dp, vertical = 8.dp),
                     ) {
                         AkkordIcon(Glyph.PLAY, Modifier.size(12.dp), MaterialTheme.colorScheme.onPrimary)
                         Spacer(Modifier.width(6.dp))
@@ -348,8 +361,8 @@ private fun ActiveReadingPanel(
                     }
                     OutlinedButton(
                         onClick = onDetails,
-                        shape = RoundedCornerShape(6.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        shape = ControlShape,
+                        contentPadding = PaddingValues(horizontal = 15.dp, vertical = 8.dp),
                     ) {
                         Text("К главам")
                     }
@@ -368,13 +381,13 @@ private fun EmptyWorkspacePanel(
 ) {
     Surface(
         Modifier.fillMaxWidth(),
-        color = Surface1,
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, Border),
+        color = Surface1.copy(alpha = 0.78f),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, Border.copy(alpha = 0.72f)),
     ) {
         Column(
-            Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Библиотека пуста", style = MaterialTheme.typography.headlineMedium)
@@ -462,19 +475,24 @@ private fun QuickStartTile(
     val hovered by interaction.collectIsHoveredAsState()
     Surface(
         modifier = modifier.clickable(onClick = onClick).hoverable(interaction),
-        color = if (hovered) Surface2 else Surface0,
-        shape = RoundedCornerShape(6.dp),
-        border = BorderStroke(1.dp, if (hovered) Accent.copy(alpha = 0.55f) else Border),
+        color = if (hovered) Surface2 else Surface0.copy(alpha = 0.6f),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, if (hovered) Accent.copy(alpha = 0.45f) else Border.copy(alpha = 0.65f)),
     ) {
         Column(
-            Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AkkordIcon(glyph, Modifier.size(15.dp), Accent)
+                Box(
+                    Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background(Accent.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AkkordIcon(glyph, Modifier.size(14.dp), Accent)
+                }
                 Text(title, style = MaterialTheme.typography.titleMedium)
             }
             Text(
@@ -496,32 +514,29 @@ private fun QuickStartTile(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SummaryBar(titles: Int, manga: Int, books: Int, read: Int, unread: Int) {
-    Surface(
-        color = Surface1,
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, Border),
-    ) {
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Border.copy(alpha = 0.75f)))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val wide = maxWidth > 620.dp
             if (wide) {
                 Row(
-                    Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                    Modifier.fillMaxWidth().padding(vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SummaryMetric("Всего в базе", titles.toString(), "тайтлов", Modifier.weight(1f))
-                    Box(Modifier.width(1.dp).height(28.dp).background(Border))
+                    SummaryDivider()
                     SummaryMetric("Манга и комиксы", manga.toString(), "тайтлов", Modifier.weight(1f))
-                    Box(Modifier.width(1.dp).height(28.dp).background(Border))
+                    SummaryDivider()
                     SummaryMetric("Книги и ранобэ", books.toString(), "тайтлов", Modifier.weight(1f))
-                    Box(Modifier.width(1.dp).height(28.dp).background(Border))
+                    SummaryDivider()
                     SummaryMetric("Прочитано глав", read.toString(), "в очереди: $unread", Modifier.weight(1f))
                 }
             } else {
                 val cellWidth = (maxWidth - 28.dp) / 2
                 FlowRow(
-                    Modifier.fillMaxWidth().padding(10.dp),
+                    Modifier.fillMaxWidth().padding(vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     SummaryMetric("Всего в базе", titles.toString(), "тайтлов", Modifier.width(cellWidth))
                     SummaryMetric("Манга и комиксы", manga.toString(), "тайтлов", Modifier.width(cellWidth))
@@ -530,25 +545,37 @@ private fun SummaryBar(titles: Int, manga: Int, books: Int, read: Int, unread: I
                 }
             }
         }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Border.copy(alpha = 0.75f)))
     }
 }
 
 @Composable
+private fun SummaryDivider() {
+    Box(Modifier.width(1.dp).height(34.dp).background(Border.copy(alpha = 0.65f)))
+}
+
+@Composable
 private fun SummaryMetric(label: String, value: String, hint: String, modifier: Modifier = Modifier) {
-    Column(modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, color = TextDim, style = MaterialTheme.typography.labelSmall)
+    Column(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label.uppercase(), color = TextDim, style = AkkordEyebrow)
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 value,
-                fontFamily = MonoFont,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontFamily = DisplayFont,
+                fontSize = 28.sp,
+                lineHeight = 28.sp,
                 color = TextMain,
             )
-            Text(hint, color = TextDim, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            Text(
+                hint,
+                color = TextDim,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                modifier = Modifier.padding(bottom = 3.dp),
+            )
         }
     }
 }
@@ -563,6 +590,8 @@ private fun SectionRowHeader(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(Modifier.width(18.dp).height(1.dp).background(Accent.copy(alpha = 0.7f)))
+        Spacer(Modifier.width(10.dp))
         Text(
             title,
             style = MaterialTheme.typography.headlineSmall,

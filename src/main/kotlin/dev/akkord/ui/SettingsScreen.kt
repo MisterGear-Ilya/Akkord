@@ -1352,15 +1352,15 @@ private fun SettingsRail(
 ) {
     Column(
         Modifier.width(196.dp).fillMaxHeight()
-            .background(Surface0)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(1.dp),
+            .background(Surface0.copy(alpha = 0.72f))
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(
-            "Разделы",
+            "РАЗДЕЛЫ",
             color = TextDim,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(start = 9.dp, bottom = 6.dp, top = 2.dp),
+            style = AkkordEyebrow,
+            modifier = Modifier.padding(start = 10.dp, bottom = 8.dp, top = 2.dp),
         )
         groups.forEach { group ->
             val active = selected == group
@@ -1375,17 +1375,20 @@ private fun SettingsRail(
                 else -> Glyph.SETTINGS
             }
             Row(
-                Modifier.fillMaxWidth().height(31.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (active) Surface2 else androidx.compose.ui.graphics.Color.Transparent)
+                Modifier.fillMaxWidth().height(35.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (active) Accent.copy(alpha = 0.12f)
+                        else androidx.compose.ui.graphics.Color.Transparent,
+                    )
                     .clickable { onSelect(group) }
                     .semantics { contentDescription = "Раздел настроек: $group" }
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
                 Box(
-                    Modifier.width(2.dp).height(if (active) 14.dp else 0.dp)
+                    Modifier.width(3.dp).height(if (active) 17.dp else 0.dp)
                         .clip(RoundedCornerShape(2.dp))
                         .background(if (active) Accent else androidx.compose.ui.graphics.Color.Transparent),
                 )
@@ -1401,9 +1404,9 @@ private fun SettingsRail(
         }
         Spacer(Modifier.weight(1f))
         Surface(
-            color = Surface1,
-            shape = RoundedCornerShape(6.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Border),
+            color = Surface1.copy(alpha = 0.7f),
+            shape = RoundedCornerShape(12.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Border.copy(alpha = 0.7f)),
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         ) {
             Column(Modifier.padding(9.dp)) {
@@ -1430,9 +1433,9 @@ private fun SettingsStatusTile(
     val ok = listOf("готов", "работает", "подключено", "готово", "готов")
         .any { status.lowercase().contains(it) }
     Surface(
-        color = Surface1,
-        shape = RoundedCornerShape(6.dp),
-        border = BorderStroke(1.dp, Border.copy(alpha = 0.8f)),
+        color = Surface1.copy(alpha = 0.78f),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, Border.copy(alpha = 0.72f)),
         modifier = modifier,
     ) {
         Column(Modifier.padding(horizontal = 13.dp, vertical = 11.dp)) {
@@ -1531,18 +1534,18 @@ private fun Section(
 ) {
     if (!visible) return
     Surface(
-        color = Surface1,
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, Border),
+        color = Surface1.copy(alpha = 0.82f),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, Border.copy(alpha = 0.72f)),
         modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
     ) {
-        Column(Modifier.padding(20.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
+        Column(Modifier.padding(22.dp)) {
+            Text(title, style = MaterialTheme.typography.headlineSmall)
             if (subtitle != null) {
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(subtitle, color = TextDim, style = MaterialTheme.typography.bodySmall)
             }
-            Spacer(Modifier.height(13.dp))
+            Spacer(Modifier.height(14.dp))
             content()
         }
     }

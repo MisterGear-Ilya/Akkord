@@ -571,11 +571,11 @@ fun GlobalSearchScreen(vm: AppViewModel, state: AppState) {
     if (filtersDialogOpen) {
         Dialog(onDismissRequest = { filtersDialogOpen = false }) {
             Surface(
-                modifier = Modifier.fillMaxWidth().widthIn(max = 620.dp).heightIn(min = 350.dp, max = 700.dp),
+                modifier = Modifier.fillMaxWidth().widthIn(max = 620.dp).heightIn(max = 700.dp),
                 color = Surface1,
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, Border),
-                shadowElevation = 16.dp,
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, Border.copy(alpha = 0.75f)),
+                shadowElevation = 24.dp,
             ) {
                 Column(Modifier.fillMaxSize().padding(22.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -583,7 +583,10 @@ fun GlobalSearchScreen(vm: AppViewModel, state: AppState) {
                             Text("Фильтры каталога", style = MaterialTheme.typography.headlineSmall)
                             Text("Настрой выдачу под то, что хочется читать", color = TextDim, style = MaterialTheme.typography.bodySmall)
                         }
-                        TextButton(onClick = { filtersDialogOpen = false }) { Text("Готово") }
+                        TextButton(
+                            onClick = { filtersDialogOpen = false },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        ) { Text("✕", color = TextDim, style = MaterialTheme.typography.titleMedium) }
                     }
                     Column(
                         modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -633,7 +636,8 @@ fun GlobalSearchScreen(vm: AppViewModel, state: AppState) {
                                     kindFilters != loadedKind || formatFilters != loadedFormat
                                 if (catalogChanged && (hasQuery || hasCatalogFilter)) runSearch()
                             },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = ControlShape,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         ) { Text("Показать результаты") }
                     }
                 }

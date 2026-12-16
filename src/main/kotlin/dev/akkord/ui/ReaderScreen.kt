@@ -445,8 +445,8 @@ private fun ReaderBar(
     val progress = if (pageCount > 0) (currentPosition + 1f) / pageCount else 0f
 
     Column(
-        Modifier.fillMaxWidth().background(Surface1).padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
+        Modifier.fillMaxWidth().background(Surface0.copy(alpha = 0.96f)).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(
@@ -456,7 +456,7 @@ private fun ReaderBar(
             Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                 Text(
                     displayTitle(state.manga),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.headlineSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -537,7 +537,7 @@ private fun ReaderBar(
             ) {
                 Box(
                     Modifier.fillMaxWidth(progress.coerceIn(0f, 1f))
-                        .height(4.dp).clip(CircleShape).background(Accent),
+                        .height(4.dp).clip(CircleShape).background(Accent2),
                 )
             }
         }

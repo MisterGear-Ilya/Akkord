@@ -174,7 +174,19 @@ class MangaLibSource : Source, FormatAwareSource {
             val pageUrl = page.objectOrNull()?.string("url") ?: return@mapNotNull null
             resolveImage(pageUrl)
         }
-        if (pages.isEmpty()) throw SourceUnavailable("MangaLib не вернул страницы главы «${chapter.name}»")
+        if (pages.isEmpty()) {
+            val bundle = data["bundle"] as? JsonObject
+            val isOpen = bundle?.boolean("is_open")
+            val priceKopecks = bundle?.string("price")?.toLongOrNull()
+            if (bundle != null && isOpen == false) {
+                val price = priceKopecks?.takeIf { it > 0 }?.let { " (${it / 100} ₽)" }.orEmpty()
+                throw SourceUnavailable(
+                    "Глава «${chapter.name}» платная на MangaLib$price. " +
+                        "Открой бесплатную главу или сайт источника.",
+                )
+            }
+            throw SourceUnavailable("MangaLib не вернул страницы главы «${chapter.name}»")
+        }
         return ChapterPayload(ContentKind.MANGA, images = pages)
     }
 

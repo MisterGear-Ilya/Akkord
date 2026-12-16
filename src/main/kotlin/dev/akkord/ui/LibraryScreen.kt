@@ -147,10 +147,11 @@ fun LibraryScreen(vm: AppViewModel, state: AppState) {
     // не занимают половину экрана и не мешают листать длинный список.
     val headerContent: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth()) {
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 22.dp)) {
                 val stacked = maxWidth < 1050.dp
                 val title: @Composable () -> Unit = {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("АРХИВ ЧИТАТЕЛЯ", style = AkkordEyebrow, color = Accent)
                         Text(
                             "Библиотека",
                             style = MaterialTheme.typography.displaySmall,
@@ -172,7 +173,7 @@ fun LibraryScreen(vm: AppViewModel, state: AppState) {
                         placeholder = { Text("Фильтр по названию или автору", color = TextDim) },
                         leadingIcon = { AkkordIcon(Glyph.SEARCH, Modifier.size(15.dp), TextDim) },
                         singleLine = true,
-                        shape = RoundedCornerShape(6.dp),
+                        shape = ControlShape,
                         modifier = modifier,
                     )
                 }
@@ -183,7 +184,7 @@ fun LibraryScreen(vm: AppViewModel, state: AppState) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
                                 onClick = { vm.importLocal() },
-                                shape = RoundedCornerShape(6.dp),
+                                shape = ControlShape,
                                 modifier = Modifier.weight(1f),
                             ) {
                                 AkkordIcon(Glyph.REFRESH, Modifier.size(13.dp), TextDim)
@@ -192,7 +193,7 @@ fun LibraryScreen(vm: AppViewModel, state: AppState) {
                             }
                             Button(
                                 onClick = { vm.pickLibraryFolder() },
-                                shape = RoundedCornerShape(6.dp),
+                                shape = ControlShape,
                                 modifier = Modifier.weight(1f),
                             ) {
                                 AkkordIcon(Glyph.PLUS, Modifier.size(13.dp), MaterialTheme.colorScheme.onPrimary)
@@ -202,7 +203,7 @@ fun LibraryScreen(vm: AppViewModel, state: AppState) {
                         }
                         OutlinedButton(
                             onClick = { showLinkImport = true },
-                            shape = RoundedCornerShape(6.dp),
+                            shape = ControlShape,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             AkkordIcon(Glyph.EXTERNAL, Modifier.size(13.dp), TextDim)
@@ -218,17 +219,17 @@ fun LibraryScreen(vm: AppViewModel, state: AppState) {
                     ) {
                         Box(Modifier.weight(1f)) { title() }
                         search(Modifier.width(230.dp))
-                        OutlinedButton(onClick = { showLinkImport = true }, shape = RoundedCornerShape(6.dp)) {
+                        OutlinedButton(onClick = { showLinkImport = true }, shape = ControlShape) {
                             AkkordIcon(Glyph.EXTERNAL, Modifier.size(13.dp), TextDim)
                             Spacer(Modifier.width(6.dp))
                             Text("Ссылка")
                         }
-                        OutlinedButton(onClick = { vm.importLocal() }, shape = RoundedCornerShape(6.dp)) {
+                        OutlinedButton(onClick = { vm.importLocal() }, shape = ControlShape) {
                             AkkordIcon(Glyph.REFRESH, Modifier.size(13.dp), TextDim)
                             Spacer(Modifier.width(6.dp))
                             Text("Сканировать")
                         }
-                        Button(onClick = { vm.pickLibraryFolder() }, shape = RoundedCornerShape(6.dp)) {
+                        Button(onClick = { vm.pickLibraryFolder() }, shape = ControlShape) {
                             AkkordIcon(Glyph.PLUS, Modifier.size(13.dp), MaterialTheme.colorScheme.onPrimary)
                             Spacer(Modifier.width(6.dp))
                             Text("Папка книг")
@@ -398,8 +399,8 @@ fun LibraryScreen(vm: AppViewModel, state: AppState) {
             Box(Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(start = 24.dp, end = 34.dp, bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    contentPadding = PaddingValues(start = 26.dp, end = 36.dp, bottom = 34.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxSize().testTag("library-list"),
                 ) {
                     item(key = "library-header") { headerContent() }
@@ -431,11 +432,11 @@ fun LibraryScreen(vm: AppViewModel, state: AppState) {
                     columns = if (state.settings.libraryColumns in 2..10) {
                         GridCells.Fixed(state.settings.libraryColumns)
                     } else {
-                        GridCells.Adaptive(168.dp)
+                        GridCells.Adaptive(172.dp)
                     },
-                    contentPadding = PaddingValues(start = 24.dp, end = 34.dp, bottom = 28.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    contentPadding = PaddingValues(start = 26.dp, end = 36.dp, bottom = 34.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(22.dp),
                     modifier = Modifier.fillMaxSize().testTag("library-grid"),
                 ) {
                     item(key = "library-header", span = { GridItemSpan(maxLineSpan) }) { headerContent() }
@@ -499,12 +500,12 @@ private fun ListRow(
     ) {
         Row(
             Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(13.dp))
-                .background(if (hovered) Surface2 else Surface1)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (hovered) Surface2.copy(alpha = 0.65f) else Color.Transparent)
                 .clickable(onClick = onClick).hoverable(interaction)
-                .padding(10.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Box(
                 Modifier.width(3.dp).height(58.dp).clip(RoundedCornerShape(50))
@@ -582,14 +583,14 @@ private fun ContinueCard(manga: Manga, progress: ReadingProgress, onClick: () ->
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     Surface(
-        modifier = Modifier.width(268.dp).clickable(onClick = onClick).hoverable(interaction),
-        color = if (hovered) Surface2 else Surface1,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, if (hovered) Accent.copy(alpha = 0.35f) else Border.copy(alpha = 0.65f)),
+        modifier = Modifier.width(272.dp).clickable(onClick = onClick).hoverable(interaction),
+        color = if (hovered) Surface2 else Surface1.copy(alpha = 0.82f),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, if (hovered) Accent.copy(alpha = 0.42f) else Border.copy(alpha = 0.6f)),
     ) {
-        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(manga, Modifier.width(52.dp).height(74.dp), corner = 8.dp)
-            Spacer(Modifier.width(10.dp))
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Cover(manga, Modifier.width(54.dp).height(76.dp), corner = 10.dp)
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     displayTitle(manga),
