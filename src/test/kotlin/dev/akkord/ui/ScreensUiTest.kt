@@ -83,6 +83,8 @@ class ScreensUiTest {
             onAllNodesWithText("Авто").onFirst().assertExists()
             onNodeWithText("Уменьшить анимации").assertExists()
             onNodeWithText("Сбросить оформление").assertExists()
+            onNodeWithText("Хранилище").assertExists()
+            onNodeWithText("Аудио:", substring = true).assertExists()
             shoot("settings.png")
         } finally {
             vm.close()

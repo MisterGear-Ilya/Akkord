@@ -93,6 +93,8 @@ internal class MusicCoordinator(
             runCatching {
                 val pcm = MelodySynth.render(mood, 4242)
                 AudioController.play(pcm, repo.settings.volume, mood.title, repo.settings.musicCrossfadeMs)
+            }.onFailure { error ->
+                AudioController.reportError("Аудиовыход недоступен: ${error.message ?: "нет устройства"}")
             }
         }
     }
@@ -433,7 +435,11 @@ internal class MusicCoordinator(
                     repo.settings.musicCrossfadeMs,
                     loop = true,
                 )
-            }.onFailure { notify("Не удалось проиграть «${track.title}»: ${it.message}") }
+            }.onFailure {
+                val message = "Не удалось проиграть «${track.title}»: ${it.message}"
+                AudioController.reportError(message)
+                notify(message)
+            }
         }
     }
 

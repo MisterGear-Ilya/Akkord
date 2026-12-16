@@ -24,6 +24,7 @@ import java.awt.Component
 import java.awt.Dimension
 import java.awt.KeyboardFocusManager
 import java.awt.event.KeyEvent
+import javax.imageio.ImageIO
 import javax.swing.SwingUtilities
 import kotlin.math.roundToInt
 
@@ -133,6 +134,11 @@ fun main() = application {
             window.minimumSize = minimumWindowSize
         }
         DisposableEffect(window) {
+            runCatching {
+                ClassLoader.getSystemResourceAsStream("akkord-icon.png")?.use { stream ->
+                    ImageIO.read(stream)?.let { image -> window.iconImage = image }
+                }
+            }
             // F11 должен работать даже когда фокус внутри текстового поля или
             // Compose-панель не получила key event. AWT-диспетчер ловит клавишу
             // раньше компонентов окна и не зависит от текущего фокуса.

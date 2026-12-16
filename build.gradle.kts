@@ -70,6 +70,15 @@ compose.desktop {
                 "jdk.localedata",
                 "jdk.unsupported",
             )
+            windows {
+                iconFile.set(project.file("src/main/resources/akkord.ico"))
+                menuGroup = "Akkord"
+                shortcut = true
+                menu = true
+                dirChooser = true
+                perUserInstall = true
+                upgradeUuid = "8f7c4d2a-6f3e-4d80-9a25-3c7f1c8e5b41"
+            }
         }
     }
 }

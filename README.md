@@ -6,7 +6,7 @@
 
 Стек: Kotlin, Compose Desktop, JDK 17+. Формат локальной библиотеки вдохновлён Local source из Mihon.
 
-Репозиторий: https://github.com/MisterGear-Ilya/Akkord · APK: https://github.com/MisterGear-Ilya/Akkord/releases/tag/v6.8-mobile · Windows: [BUILD_WINDOWS_PORTABLE.bat](BUILD_WINDOWS_PORTABLE.bat) · Архив версий 1–17: [versions/README_RU.md](versions/README_RU.md) · Телефон: [MOBILE_RU.md](MOBILE_RU.md)
+Репозиторий: https://github.com/MisterGear-Ilya/Akkord · APK: https://github.com/MisterGear-Ilya/Akkord/releases/tag/v6.8-mobile · Windows: [BUILD_WINDOWS_PORTABLE.bat](BUILD_WINDOWS_PORTABLE.bat) · Установщик: [BUILD_WINDOWS_MSI.bat](BUILD_WINDOWS_MSI.bat) · Телефон: [MOBILE_RU.md](MOBILE_RU.md)
 
 ## Windows-приложение
 
@@ -25,8 +25,21 @@ BUILD_WINDOWS_PORTABLE.bat
 dist\Akkord\Akkord.exe
 ```
 
-В портативной папке `AKKORD_6.8\КОМПЬЮТЕР` уже лежит готовый `Akkord.exe`
-со встроенной Java-средой.
+Собрать установщик Windows (MSI, установка для пользователя без прав администратора):
+
+```bat
+BUILD_WINDOWS_MSI.bat
+```
+
+Результат:
+
+```text
+dist\Akkord-6.8.0.msi
+```
+
+Установщик создаёт ярлык на рабочем столе и в меню «Пуск», использует
+собственную иконку Akkord и сохраняет данные в `%USERPROFILE%\.akkord`.
+Портативная версия с той же версией 6.8 лежит в `AKKORD_6.8\КОМПЬЮТЕР`.
 
 ## Akkord Mobile 6.8 — свои источники, ИИ и музыка
 

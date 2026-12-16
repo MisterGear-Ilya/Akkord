@@ -35,6 +35,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,7 +55,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.akkord.data.AppState
 import dev.akkord.data.Media
+import dev.akkord.data.StorageDiagnostics
+import dev.akkord.data.StorageUsage
 import dev.akkord.data.sources.Sources
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import dev.akkord.core.ReadingMode
 import dev.akkord.auth.Privilege
 import dev.akkord.audio.ScoreProvider
@@ -72,15 +77,24 @@ fun SettingsScreen(vm: AppViewModel, state: AppState) {
     val remangaStatus by vm.remangaStatus.collectAsState()
     val musicTracks by vm.musicTracks.collectAsState()
     val musicLibraryStatus by vm.musicLibraryStatus.collectAsState()
+    val audioPlayback by vm.audioPlaybackState.collectAsState()
     val scoreServerStatus by vm.scoreServerStatus.collectAsState()
     val opencodeStatus by vm.opencodeStatus.collectAsState()
     val opencodeCliStatus by vm.opencodeCliStatus.collectAsState()
     val mobileServerStatus by vm.mobileServerStatus.collectAsState()
     var selectedGroup by remember { mutableStateOf("Обзор") }
     var genreTrack by remember { mutableStateOf<MusicTrack?>(null) }
+    var storageUsage by remember { mutableStateOf<StorageUsage?>(null) }
+    var storageRefresh by remember { mutableStateOf(0) }
     val settingsScroll = rememberScrollState()
     val groups = listOf("Обзор", "Внешний вид", "Чтение", "Музыка", "ИИ", "Библиотека", "Источники", "Данные")
     fun show(group: String) = selectedGroup == "Обзор" || selectedGroup == group
+
+    LaunchedEffect(selectedGroup, storageRefresh) {
+        if (selectedGroup == "Обзор" || selectedGroup == "Данные") {
+            storageUsage = withContext(Dispatchers.IO) { StorageDiagnostics.compute() }
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val mobile = maxWidth < 660.dp
@@ -209,7 +223,7 @@ fun SettingsScreen(vm: AppViewModel, state: AppState) {
                     vm.setSettings(
                         settings.copy(
                             appearancePreset = "MIDNIGHT",
-                            accentPreset = "BRASS",
+                            accentPreset = "LAVENDER",
                             compactSidebar = false,
                             libraryColumns = 0,
                             libraryContinueVisible = true,
@@ -402,6 +416,20 @@ fun SettingsScreen(vm: AppViewModel, state: AppState) {
                 TextButton(onClick = { vm.clearMusicLibrary() }) { Text("Очистить") }
             }
             Text(musicLibraryStatus, color = Accent2, style = MaterialTheme.typography.labelMedium)
+            val audioStatusText = when {
+                audioPlayback.error != null -> audioPlayback.error.orEmpty()
+                audioPlayback.currentTitle != null -> listOfNotNull(
+                    audioPlayback.currentTitle,
+                    audioPlayback.source,
+                    audioPlayback.detail,
+                ).joinToString(" · ")
+                else -> "Аудиовыход ещё не запускался"
+            }
+            Text(
+                "Аудио: $audioStatusText",
+                color = if (audioPlayback.error != null) Danger else TextDim,
+                style = MaterialTheme.typography.labelSmall,
+            )
             if (musicTracks.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -1239,6 +1267,53 @@ fun SettingsScreen(vm: AppViewModel, state: AppState) {
                 color = TextDim,
                 style = MaterialTheme.typography.labelSmall,
             )
+        }
+
+        Section("Хранилище", null, visible = show("Данные")) {
+            val usage = storageUsage
+            if (usage == null) {
+                Text("Считаю размер данных…", color = TextDim, style = MaterialTheme.typography.bodySmall)
+            } else {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "Всего в папке данных: ${StorageDiagnostics.formatBytes(usage.totalBytes)}",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            "База db.json: ${StorageDiagnostics.formatBytes(usage.databaseBytes)} · " +
+                                "резервная копия: ${StorageDiagnostics.formatBytes(usage.backupBytes)}",
+                            color = TextDim,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                        Text(
+                            "Офлайн-главы: ${StorageDiagnostics.formatBytes(usage.offlineBytes)} · " +
+                                "кэш изображений: ${StorageDiagnostics.formatBytes(usage.imageCacheBytes)}",
+                            color = TextDim,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                        Text(
+                            "Книги: ${StorageDiagnostics.formatBytes(usage.booksBytes)} · " +
+                                "экспорты: ${StorageDiagnostics.formatBytes(usage.exportsBytes)} · " +
+                                "музыка: ${StorageDiagnostics.formatBytes(usage.musicBytes)}",
+                            color = TextDim,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                    OutlinedButton(onClick = { storageRefresh += 1 }) { Text("Обновить") }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Размер считается по папке ${Media.root}. Личная папка музыки, выбранная вне неё, " +
+                        "в этот подсчёт не входит.",
+                    color = TextDim,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
         }
 
         Section("О приложении", null, visible = show("Данные")) {

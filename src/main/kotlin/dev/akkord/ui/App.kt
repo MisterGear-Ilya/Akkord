@@ -253,6 +253,9 @@ fun App(vm: AppViewModel, onToggleFullscreen: (() -> Unit)? = null) {
                                             title = playback.currentTitle.orEmpty(),
                                             isPlaying = playback.isPlaying,
                                             isPaused = playback.isPaused,
+                                            source = playback.source,
+                                            detail = playback.detail,
+                                            error = playback.error,
                                             onToggle = vm::toggleAudioPause,
                                             onStop = vm::stopPreview,
                                         )
@@ -267,6 +270,9 @@ fun App(vm: AppViewModel, onToggleFullscreen: (() -> Unit)? = null) {
                                             title = playback.currentTitle.orEmpty(),
                                             isPlaying = playback.isPlaying,
                                             isPaused = playback.isPaused,
+                                            source = playback.source,
+                                            detail = playback.detail,
+                                            error = playback.error,
                                             onToggle = vm::toggleAudioPause,
                                             onStop = vm::stopPreview,
                                         )
@@ -1637,6 +1643,9 @@ private fun MiniPlayer(
     title: String,
     isPlaying: Boolean,
     isPaused: Boolean,
+    source: String?,
+    detail: String?,
+    error: String?,
     onToggle: () -> Unit,
     onStop: () -> Unit,
 ) {
@@ -1652,13 +1661,25 @@ private fun MiniPlayer(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             AkkordIcon(Glyph.MUSIC, Modifier.size(15.dp), Accent2)
-            Text(
-                title,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val subtitle = error?.takeIf { it.isNotBlank() }
+                    ?: listOfNotNull(source, detail).filter { it.isNotBlank() }.joinToString(" · ")
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        subtitle,
+                        color = if (error != null) Danger else TextDim,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             IconButton(onClick = onToggle, enabled = isPlaying || isPaused, modifier = Modifier.size(28.dp)) {
                 AkkordIcon(
                     if (isPaused) Glyph.PLAY else Glyph.PAUSE,

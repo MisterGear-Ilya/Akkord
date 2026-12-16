@@ -557,14 +557,20 @@ class ScoreEngine(private val onLabel: (String?) -> Unit = {}) {
 
         val worker = Thread {
             val file = seg.audioFile?.let(::File)
+            var fallbackDetail: String? = null
             if (file != null && file.isFile) {
+                var fileError: Throwable? = null
                 val streamed = synchronized(requestLock) {
                     if (myToken != token) return@synchronized false
                     runCatching {
                         AudioController.playFile(file, gain, title, crossfadeMs, loop = true)
-                    }.isSuccess
+                    }.onFailure { fileError = it }.isSuccess
                 }
                 if (streamed) return@Thread
+                fallbackDetail = "Файл «${file.name}» не открылся: " +
+                    "${fileError?.message ?: "ошибка декодера"} · включён синтез"
+            } else if (file != null) {
+                fallbackDetail = "Файл «${file.name}» не найден · включён синтез"
             }
 
             if (synchronized(requestLock) { myToken != token }) return@Thread
@@ -575,8 +581,19 @@ class ScoreEngine(private val onLabel: (String?) -> Unit = {}) {
             val started = synchronized(requestLock) {
                 if (myToken != token) return@synchronized false
                 onLabel(seg.mood.title)
-                runCatching { AudioController.play(pcm, gain, seg.mood.title, crossfadeMs) }
-                    .onFailure { onLabel("Аудиоустройство недоступно") }
+                runCatching {
+                    AudioController.play(
+                        pcm,
+                        gain,
+                        seg.mood.title,
+                        crossfadeMs,
+                        detail = fallbackDetail ?: "Синтез по настроению",
+                    )
+                }.onFailure { error ->
+                    val message = "Аудиовыход недоступен: ${error.message ?: "нет устройства"}"
+                    onLabel(message)
+                    AudioController.reportError(message)
+                }
                 true
             }
             if (!started) return@Thread

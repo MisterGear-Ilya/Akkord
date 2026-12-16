@@ -17,7 +17,7 @@ class AppearanceSettingsTest {
         val settings = json.decodeFromString<Settings>("""{"musicEnabled":true,"volume":0.5}""")
 
         assertEquals("MIDNIGHT", settings.appearancePreset)
-        assertEquals("BRASS", settings.accentPreset)
+        assertEquals("LAVENDER", settings.accentPreset)
         assertEquals(false, settings.compactSidebar)
         assertEquals(0, settings.libraryColumns)
         assertEquals(true, settings.libraryContinueVisible)

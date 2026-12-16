@@ -35,24 +35,25 @@ private data class AkkordPalette(
 )
 
 /**
- * Нейтральная графитовая палитра без фиолетового тумана и неоновых пятен.
- * Контраст рассчитан под длительную работу с текстом и таблицами глав.
+ * Midnight — основной визуальный язык Akkord: графитово-синяя основа,
+ * приглушённая лаванда и мягкий шалфейный акцент. Контраст рассчитан
+ * под длительную работу с текстом и таблицами глав.
  */
 private val DefaultPalette = AkkordPalette(
-    ink = Color(0xFF0E1013),
-    surface0 = Color(0xFF13161B),
-    surface1 = Color(0xFF181C22),
-    surface2 = Color(0xFF20252E),
-    surface3 = Color(0xFF29303B),
-    border = Color(0xFF282E38),
-    accent = Color(0xFFD99652),
-    accentDim = Color(0xFF8C5F32),
-    accent2 = Color(0xFF63ADA0),
-    amber = Color(0xFFD9A75A),
-    success = Color(0xFF68B388),
-    danger = Color(0xFFD9737A),
-    textMain = Color(0xFFECEEF2),
-    textDim = Color(0xFF8C93A0),
+    ink = Color(0xFF0B0F16),
+    surface0 = Color(0xFF10151F),
+    surface1 = Color(0xFF151C28),
+    surface2 = Color(0xFF1C2534),
+    surface3 = Color(0xFF263145),
+    border = Color(0xFF2B374B),
+    accent = Color(0xFFA99BD6),
+    accentDim = Color(0xFF6F6599),
+    accent2 = Color(0xFF86B3A3),
+    amber = Color(0xFFD8B57A),
+    success = Color(0xFF79B89B),
+    danger = Color(0xFFD97882),
+    textMain = Color(0xFFE8ECF4),
+    textDim = Color(0xFF8D98AD),
 )
 
 private val AtelierPalette = AkkordPalette(

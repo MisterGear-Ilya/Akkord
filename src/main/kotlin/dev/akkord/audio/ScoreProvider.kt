@@ -18,7 +18,7 @@ enum class ScoreProvider(
     AUTO(
         "Авто",
         "AUTO",
-        "Сервер → Ollama → правила. Лучший доступный вариант.",
+        "Сервер → Ollama → OpenCode → правила. Лучший доступный вариант.",
     ),
     PRESENTER(
         "Akkord",

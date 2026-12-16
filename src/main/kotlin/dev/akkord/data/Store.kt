@@ -99,8 +99,8 @@ data class Settings(
     val spoilerProtection: Boolean = true,
     /** Визуальный пресет: MIDNIGHT, AMOLED или GRAPHITE. */
     val appearancePreset: String = "MIDNIGHT",
-    /** Акцентная палитра: BRASS, LAVENDER, MINT, ROSE или SKY. */
-    val accentPreset: String = "BRASS",
+    /** Акцентная палитра: LAVENDER, BRASS, MINT, ROSE или SKY. */
+    val accentPreset: String = "LAVENDER",
     /** Всегда показывать компактную боковую панель. */
     val compactSidebar: Boolean = false,
     /** Сколько обложек показывать в строке библиотеки. 0 — автоматически. */

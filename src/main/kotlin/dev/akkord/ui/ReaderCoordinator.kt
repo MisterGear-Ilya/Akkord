@@ -503,6 +503,17 @@ internal class ReaderCoordinator(
             repo.settings.aiEndpoint,
             repo.settings.aiModel,
         )
+        if (!score.analysisEngine.startsWith("ollama-")) {
+            // Ollama может быть не установлена или не запущена. Если рядом есть
+            // OpenCode, получаем партитуру через него, а не оставляем главу
+            // только на алгоритме правил.
+            val fallback = requestOpenCodeScore(chapter, payload, hint)
+            if (fallback != null) {
+                aiStatus.value = "Ollama недоступна — партитура получена через OpenCode · " +
+                    (OpenCodeCliClient.lastUsedModel ?: OpenCodeAiClient.lastUsedModel ?: repo.settings.opencodeModel)
+                return fallback
+            }
+        }
         aiStatus.value = when {
             score.analysisEngine.startsWith("ollama-v2:") || score.analysisEngine.startsWith("ollama-v5:") ->
                 "Глава проанализирована: ${LocalAiMoodAnalyzer.lastUsedModel ?: repo.settings.aiModel.ifBlank { "локальная модель" }}"
@@ -513,6 +524,31 @@ internal class ReaderCoordinator(
                 (LocalAiMoodAnalyzer.lastError?.let { ". Причина: $it" } ?: "")
         }
         return score
+    }
+
+    private suspend fun requestOpenCodeScore(
+        chapter: Chapter,
+        payload: ChapterPayload,
+        hint: String,
+    ): ChapterScore? {
+        val settings = repo.settings
+        val cliScore = OpenCodeCliClient.analyzeScore(
+            chapterId = chapter.id,
+            payload = payload,
+            chapterName = chapter.name,
+            hint = hint,
+        )
+        if (cliScore != null) return cliScore
+        if (!OpenCodeAiClient.isReachable(settings.opencodeEndpoint, settings.opencodeApiKey)) return null
+        return OpenCodeAiClient.analyzeScore(
+            chapterId = chapter.id,
+            payload = payload,
+            chapterName = chapter.name,
+            hint = hint,
+            endpoint = settings.opencodeEndpoint,
+            model = settings.opencodeModel,
+            apiKey = settings.opencodeApiKey,
+        )
     }
 
     /**

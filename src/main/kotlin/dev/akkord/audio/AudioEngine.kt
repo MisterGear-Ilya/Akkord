@@ -54,6 +54,8 @@ object AudioEngine {
         val source: Source,
         val line: SourceDataLine,
         val title: String?,
+        val sourceLabel: String?,
+        val detail: String?,
     ) {
         @Volatile var stopped = false
         @Volatile var currentGain = 0f
@@ -117,10 +119,25 @@ object AudioEngine {
     var currentTitle: String? = null
         private set
 
+    @Volatile
+    private var currentSource: String? = null
+
+    @Volatile
+    private var currentDetail: String? = null
+
+    @Volatile
+    private var lastError: String? = null
+
     /** Воспроизводит PCM. Синтезированные петли остаются в памяти, как и раньше. */
-    fun play(pcm: Pcm, gain: Float, title: String? = null, crossfadeMs: Int = 1_500) {
+    fun play(
+        pcm: Pcm,
+        gain: Float,
+        title: String? = null,
+        crossfadeMs: Int = 1_500,
+        detail: String? = null,
+    ) {
         if (pcm.data.isEmpty()) return
-        start(PcmSource(pcm, loop = true), gain, title, crossfadeMs)
+        start(PcmSource(pcm, loop = true), gain, title, crossfadeMs, "Синтез", detail)
     }
 
     /**
@@ -133,12 +150,28 @@ object AudioEngine {
         title: String? = file.name,
         crossfadeMs: Int = 1_500,
         loop: Boolean = true,
+        detail: String? = null,
     ) {
         val source = FileSource(AudioFileStream(file, loop))
-        start(source, gain, title, crossfadeMs)
+        start(source, gain, title, crossfadeMs, "Локальный файл", detail)
     }
 
-    private fun start(source: Source, gain: Float, title: String?, crossfadeMs: Int) {
+    /** Показывает ошибку аудиовыхода, даже если активного трека уже нет. */
+    fun reportError(message: String) {
+        synchronized(lock) {
+            lastError = message
+            publishStateLocked()
+        }
+    }
+
+    private fun start(
+        source: Source,
+        gain: Float,
+        title: String?,
+        crossfadeMs: Int,
+        sourceLabel: String?,
+        detail: String?,
+    ) {
         var generation = synchronized(lock) { ++commandGeneration }
         val fade = crossfadeMs.coerceIn(0, 8_000)
         val nextLine = try {
@@ -163,7 +196,7 @@ object AudioEngine {
                 throw secondError
             }
         }
-        val next = Player(source, nextLine, title)
+        val next = Player(source, nextLine, title, sourceLabel, detail)
         next.fadeTo(gain, fade, false)
 
         val accepted = synchronized(lock) {
@@ -183,6 +216,9 @@ object AudioEngine {
                 players += next
                 activePlayer = next
                 currentTitle = title
+                currentSource = sourceLabel
+                currentDetail = detail
+                lastError = null
                 isPlaying = true
                 publishStateLocked()
                 true
@@ -205,6 +241,7 @@ object AudioEngine {
     fun stop(fadeMs: Int = 320) {
         synchronized(lock) {
             commandGeneration += 1
+            lastError = null
             players.toList().forEach { it.fadeTo(0f, fadeMs.coerceAtLeast(0), true) }
             publishStateLocked()
         }
@@ -248,6 +285,9 @@ object AudioEngine {
             activePlayer = null
             isPlaying = false
             currentTitle = null
+            currentSource = null
+            currentDetail = null
+            lastError = null
             if (resetPaused) paused = false
             publishStateLocked()
         }
@@ -313,6 +353,8 @@ object AudioEngine {
                 if (activePlayer === player) {
                     activePlayer = null
                     currentTitle = null
+                    currentSource = null
+                    currentDetail = null
                 }
                 isPlaying = players.isNotEmpty()
                 if (players.isEmpty()) paused = false
@@ -352,10 +394,14 @@ object AudioEngine {
     }
 
     private fun publishStateLocked() {
+        val active = activePlayer
         mutablePlaybackState.value = AudioPlaybackState(
             isPlaying = isPlaying,
             isPaused = paused && players.isNotEmpty(),
             currentTitle = currentTitle,
+            source = active?.sourceLabel ?: currentSource,
+            detail = active?.detail ?: currentDetail,
+            error = lastError,
         )
     }
 
