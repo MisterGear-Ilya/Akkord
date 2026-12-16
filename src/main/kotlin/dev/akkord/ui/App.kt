@@ -234,6 +234,7 @@ fun App(vm: AppViewModel, onToggleFullscreen: (() -> Unit)? = null) {
                                             Screen.Bookmarks -> BookmarksScreen(vm, state)
                                             Screen.NewChapters -> NewChaptersScreen(vm, state)
                                             Screen.Settings -> SettingsScreen(vm, state)
+                                            Screen.AdminAiLab -> AdminAiLabScreen(vm, state)
                                             Screen.Reader -> ReaderScreen(vm)
                                             is Screen.MangaDetail -> if (detail != null) {
                                                 MangaDetailScreen(vm, detail!!, state)
@@ -576,6 +577,7 @@ private fun screenStateKey(screen: Screen): String = when (screen) {
     Screen.Bookmarks -> "bookmarks"
     Screen.NewChapters -> "new"
     Screen.Settings -> "settings"
+    Screen.AdminAiLab -> "admin-ai"
     Screen.Reader -> "reader"
     Screen.GlobalSearch -> "search"
     is Screen.MangaDetail -> "detail:${screen.mangaId}"
@@ -591,6 +593,7 @@ private fun breadcrumbFor(screen: Screen, detailTitle: String?): BreadcrumbPath 
     Screen.Bookmarks -> BreadcrumbPath("Закладки", null)
     Screen.NewChapters -> BreadcrumbPath("Новинки", null)
     Screen.Settings -> BreadcrumbPath("Настройки", null)
+    Screen.AdminAiLab -> BreadcrumbPath("AI-лаборатория", null)
     Screen.Reader -> BreadcrumbPath("Чтение", Screen.Library)
     is Screen.MangaDetail -> BreadcrumbPath("Библиотека", Screen.Library, detailTitle ?: "Тайтл")
     is Screen.SourceCatalog -> BreadcrumbPath("Источники", Screen.Browse, screen.sourceId)
@@ -1008,6 +1011,14 @@ private fun WorkbenchSidebar(
                     compact = compact,
                     badge = newChaptersCount,
                 ) { vm.openNewChapters() }
+
+                SidebarGroupLabel("04", "ЛАБОРАТОРИЯ", compact)
+                SidebarItem(
+                    glyph = Glyph.SPARK,
+                    label = "AI-лаборатория",
+                    selected = screen is Screen.AdminAiLab,
+                    compact = compact,
+                ) { vm.go(Screen.AdminAiLab) }
 
                 Spacer(Modifier.weight(1f))
 

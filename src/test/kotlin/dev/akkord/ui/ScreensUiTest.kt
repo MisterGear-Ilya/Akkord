@@ -125,6 +125,23 @@ class ScreensUiTest {
     }
 
     @Test
+    fun adminAiLabOpensFromSidebar() = runComposeUiTest {
+        val vm = AppViewModel(Repository(Store(dbDir)), autoImportLocal = false)
+        try {
+            setContent { App(vm) }
+            waitForIdle()
+            onNodeWithText("AI-лаборатория").performClick()
+            waitForIdle()
+            onAllNodesWithText("AI-лаборатория").onFirst().assertExists()
+            onNodeWithText("Запустить тест ИИ").assertExists()
+            onNodeWithText("Журнал теста").assertExists()
+            onNodeWithText("Результат").assertExists()
+        } finally {
+            vm.close()
+        }
+    }
+
+    @Test
     fun settingsShowsAccountAndServerSection() = runComposeUiTest {
         val vm = AppViewModel(Repository(Store(dbDir)), autoImportLocal = false)
         try {

@@ -58,6 +58,7 @@ sealed interface Screen {
     data object Bookmarks : Screen
     data object NewChapters : Screen
     data object Settings : Screen
+    data object AdminAiLab : Screen
     data object Reader : Screen
     data class MangaDetail(val mangaId: String) : Screen
     data class SourceCatalog(val sourceId: String) : Screen
@@ -203,6 +204,9 @@ class AppViewModel(
     /** Состояние проверки новых глав отслеживаемых произведений. */
     val trackingBusy = MutableStateFlow(false)
     val trackingStatus = MutableStateFlow<String?>(null)
+
+    /** Отдельный админ-инструмент: проверка ИИ на превращении манхвы в книгу. */
+    internal val adminAi = AdminAiCoordinator(repo, scope, ::notify)
 
     private var lastSavedPage = -1
 
@@ -529,6 +533,7 @@ class AppViewModel(
         libraryTrackingCoordinator.close()
         catalogCoordinator.close()
         serviceDiagnostics.close()
+        adminAi.close()
         scope.cancel()
     }
 

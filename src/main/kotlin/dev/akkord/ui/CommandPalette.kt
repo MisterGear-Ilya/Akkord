@@ -137,6 +137,7 @@ fun CommandPaletteDialog(
             add(PaletteAction(Glyph.HISTORY, "Переход", "История чтения", "Недавно открытые главы", "history recent") { vm.go(Screen.History); onDismiss() })
             add(PaletteAction(Glyph.BOOKMARK, "Переход", "Закладки", "Сохранённые главы и страницы", "bookmarks saved") { vm.go(Screen.Bookmarks); onDismiss() })
             add(PaletteAction(Glyph.SETTINGS, "Переход", "Настройки", "Оформление, музыка, ИИ и источники", "settings preferences theme") { vm.go(Screen.Settings); onDismiss() })
+            add(PaletteAction(Glyph.SPARK, "Админ", "AI-лаборатория", "Тест ИИ: манхва → текстовая книга", "admin lab test ocr ai book manhwa") { vm.go(Screen.AdminAiLab); onDismiss() })
 
             if (currentTitle != null) {
                 val title = if (playback.isPaused) "Продолжить музыку" else "Пауза музыки"
